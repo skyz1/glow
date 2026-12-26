@@ -18,36 +18,29 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import java.util.UUID
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
-
-class LampException(message: String) : Exception(message)
 
 /**
- * One connection attempt to one lamp, running one GATT operation at a time. Main thread only:
- * callbacks are delivered there too, so the fields need no locking. Not reusable after [close].
+ * One connection attempt to one lamp. Operations and callbacks all run on the main thread, so the
+ * fields need no locking. Not reusable after [close].
  */
 @SuppressLint("MissingPermission") // The UI only gets here with BLUETOOTH_CONNECT granted.
 class LampGatt(
     private val context: Context,
     private val device: BluetoothDevice,
     private val log: (String) -> Unit,
-    private val onLost: () -> Unit,
-) {
-    private val mutex = Mutex()
+    private val onLost: () -> Unit = {},
+) : LampLink {
+    private val queue = GattQueue(onTimeout = ::close)
     private var gatt: BluetoothGatt? = null
-    private var pending: CompletableDeferred<ByteArray>? = null
-    private var ended: LampException? = null
+
+    override val isOpen get() = gatt != null && !queue.ended
 
     val services: List<BluetoothGattService> get() = gatt?.services.orEmpty()
 
     suspend fun connect() {
-        op("connect", 20_000) {
+        op("connect", 10_000) {
             gatt = device.connectGatt(
                 context, false, callback, BluetoothDevice.TRANSPORT_LE,
                 BluetoothDevice.PHY_LE_1M_MASK, Handler(Looper.getMainLooper()),
@@ -60,7 +53,7 @@ class LampGatt(
     fun find(uuid: UUID): BluetoothGattCharacteristic? =
         services.flatMap { it.characteristics }.find { it.uuid == uuid }
 
-    suspend fun read(uuid: UUID): ByteArray = read(require(uuid))
+    override suspend fun read(uuid: UUID): ByteArray = read(require(uuid))
 
     suspend fun read(char: BluetoothGattCharacteristic): ByteArray {
         if (char.properties and PROPERTY_READ == 0) throw LampException("${char.uuid.short()} is not readable")
@@ -69,7 +62,7 @@ class LampGatt(
         return value
     }
 
-    suspend fun write(uuid: UUID, value: ByteArray) {
+    override suspend fun write(uuid: UUID, value: ByteArray) {
         val char = require(uuid)
         val type = when {
             char.properties and PROPERTY_WRITE != 0 -> WRITE_TYPE_DEFAULT
@@ -91,47 +84,27 @@ class LampGatt(
         }
     }
 
-    fun close() = end(LampException("connection closed"))
+    override suspend fun rssi(): Int = op("read RSSI") { gatt!!.readRemoteRssi() }[0].toInt()
+
+    override fun close() = end(LampException("connection closed"))
 
     private fun end(reason: LampException) {
-        if (ended != null) return
-        ended = reason
-        pending?.completeExceptionally(reason)
+        if (queue.ended) return
+        queue.end(reason)
         gatt?.disconnect()
         gatt?.close()
     }
 
     private fun require(uuid: UUID) = find(uuid) ?: throw LampException("${uuid.short()} not found on this device")
 
-    /**
-     * Not cancellable, because Android cannot abort a started operation: its late callback would be
-     * taken for the result of the next one. For the same reason a timeout ends the connection.
-     */
-    private suspend fun op(name: String, timeoutMs: Long = 10_000, start: () -> Boolean): ByteArray =
-        withContext(NonCancellable) {
-            mutex.withLock {
-                ended?.let { throw LampException("$name: ${it.message}") }
-                val result = CompletableDeferred<ByteArray>()
-                pending = result
-                try {
-                    if (!start()) throw LampException("$name: Android refused to start it")
-                    withTimeout(timeoutMs) { result.await() }
-                } catch (_: TimeoutCancellationException) {
-                    close()
-                    throw LampException("$name: timed out after ${timeoutMs / 1000} s")
-                } catch (e: LampException) {
-                    throw LampException("$name: ${e.message?.removePrefix("$name: ")}")
-                } finally {
-                    pending = null
-                }
-            }
-        }
+    private suspend fun op(name: String, timeoutMs: Long = 5_000, start: () -> Boolean): ByteArray =
+        withContext(Dispatchers.Main.immediate) { queue.run(name, timeoutMs, start) }
 
     private fun finish(status: Int, value: ByteArray = byteArrayOf()) {
         if (status == BluetoothGatt.GATT_SUCCESS) {
-            pending?.complete(value)
+            queue.complete(value)
         } else {
-            pending?.completeExceptionally(LampException("GATT status $status (0x%02X)".format(status)))
+            queue.fail(LampException("GATT status $status (0x%02X)".format(status), LampError.REFUSED))
         }
     }
 
@@ -139,9 +112,10 @@ class LampGatt(
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 finish(status)
-            } else if (newState == BluetoothProfile.STATE_DISCONNECTED && ended == null) {
+            } else if (newState == BluetoothProfile.STATE_DISCONNECTED && !queue.ended) {
                 log("Disconnected, status $status (0x%02X)".format(status))
-                end(LampException("disconnected, status $status"))
+                val error = if (status == REMOTE_USER_TERMINATED) LampError.DROPPED_BY_LAMP else LampError.CONNECTION_FAILED
+                end(LampException("disconnected, status $status", error))
                 onLost()
             }
         }
@@ -157,10 +131,16 @@ class LampGatt(
         override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) =
             finish(status, c.value ?: byteArrayOf())
 
+        override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) =
+            finish(status, byteArrayOf(rssi.toByte()))
+
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) =
             finish(status)
     }
 }
+
+/** HCI reason 0x13: the lamp itself closed the connection. */
+private const val REMOTE_USER_TERMINATED = 19
 
 /** "FFB7" for Bluetooth base UUIDs, otherwise the full UUID. */
 fun UUID.short(): String {

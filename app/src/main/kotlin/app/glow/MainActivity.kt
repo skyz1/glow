@@ -24,11 +24,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -43,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,8 +60,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.glow.LampProtocol.ByteOrder
+import java.text.DateFormat
+import dagger.hilt.android.AndroidEntryPoint
 import kotlin.math.roundToInt
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val model by viewModels<DebugViewModel>()
 
@@ -84,6 +90,7 @@ private fun DebugScreen(model: DebugViewModel) {
     val context = LocalContext.current
     fun granted() = permissions.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
+    val lamps by model.lamps.collectAsState()
     var pin by rememberSaveable { mutableStateOf(LampProtocol.DEFAULT_PIN) }
     var denied by rememberSaveable { mutableStateOf(false) }
     val enableBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -102,7 +109,11 @@ private fun DebugScreen(model: DebugViewModel) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { Text("Glow protocol test", style = MaterialTheme.typography.headlineSmall) }
+        item { Text("Glow test screen", style = MaterialTheme.typography.headlineSmall) }
+        items(lamps, key = { "lamp ${it.address}" }) { lamp ->
+            LampCard(lamp, { model.change(lamp, it) }, { model.remove(lamp) })
+        }
+        item { Text("Raw protocol test", style = MaterialTheme.typography.titleMedium) }
         item {
             OutlinedTextField(
                 pin,
@@ -148,16 +159,20 @@ private fun DebugScreen(model: DebugViewModel) {
         } else {
             val devices = model.found.values.sortedWith(
                 compareByDescending<Found> { it.likelyLamp }.thenByDescending { it.name != null }
-                    .thenBy { it.device.address },
+                    .thenBy { it.address },
             )
-            items(devices, key = { it.device.address }) { found ->
+            items(devices, key = { it.address }) { found ->
                 val enabled = model.busy == null && LampProtocol.isValidPin(pin)
                 ListItem(
-                    headlineContent = { Text(model.label(found.name, found.device.address)) },
+                    headlineContent = { Text(model.label(found.name, found.address)) },
                     supportingContent = {
-                        Text("${found.rssi} dBm" + if (found.likelyLamp) " · likely a lamp" else "")
+                        Text("${found.rssi} dBm" + (if (found.likelyLamp) " · likely a lamp" else "") + " · tap for raw test")
                     },
-                    trailingContent = { Text("Connect") },
+                    trailingContent = {
+                        OutlinedButton({ model.addToGlow(found) }, enabled = lamps.none { it.address == found.address }) {
+                            Text("Add")
+                        }
+                    },
                     modifier = Modifier.clickable(enabled) { model.connect(found, pin) },
                 )
             }
@@ -168,6 +183,59 @@ private fun DebugScreen(model: DebugViewModel) {
             Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
         }
     }
+}
+
+/** Goes through the repository, unlike the raw controls below it. */
+@Composable
+private fun LampCard(lamp: Lamp, onChange: (LampChange) -> Unit, onRemove: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
+            val state = lamp.state
+            Text("${lamp.name} …${lamp.address.takeLast(5)}", style = MaterialTheme.typography.titleMedium)
+            Text(
+                when {
+                    lamp.pending -> "Sending…"
+                    lamp.error != null -> lamp.error.text()
+                    lamp.confirmedAt != null -> "Confirmed at ${DateFormat.getTimeInstance().format(lamp.confirmedAt)}"
+                    else -> "Not read yet"
+                },
+            )
+            if (state != null) {
+                Text("${if (state.power) "On" else "Off"} · ${state.brightness} % · ${state.cct} K")
+                Slider(
+                    value = state.brightness.toFloat(),
+                    onValueChange = { onChange(LampChange(brightness = it.roundToInt())) },
+                    valueRange = 0f..100f,
+                    modifier = Modifier.semantics { contentDescription = "Brightness in percent" },
+                )
+                Slider(
+                    value = state.cct.toFloat(),
+                    onValueChange = { onChange(LampChange(cct = it.roundToInt())) },
+                    valueRange = LampProtocol.CCT_RANGE.run { first.toFloat()..last.toFloat() },
+                    modifier = Modifier.semantics { contentDescription = "Colour temperature in kelvin" },
+                )
+            }
+            Buttons {
+                if (state != null) {
+                    Button({ onChange(LampChange(power = !state.power)) }) {
+                        Text(if (state.power) "Turn off" else "Turn on")
+                    }
+                }
+                OutlinedButton({ onChange(LampChange()) }) { Text("Refresh") }
+                OutlinedButton(onRemove) { Text("Remove") }
+            }
+        }
+    }
+}
+
+private fun LampError.text() = when (this) {
+    LampError.BLUETOOTH_OFF -> "Bluetooth is off"
+    LampError.PERMISSION_DENIED -> "Glow needs the Nearby devices permission"
+    LampError.OUT_OF_RANGE -> "No signal: out of range, without power, or in use by another phone"
+    LampError.NO_POWER -> "No signal, but it was strong a moment ago: probably switched off at the wall, or in use by another phone"
+    LampError.WRONG_PIN -> "The lamp did not accept the PIN"
+    LampError.REFUSED -> "The lamp refused the command"
+    LampError.DROPPED_BY_LAMP, LampError.CONNECTION_FAILED -> "The connection failed"
 }
 
 @Composable

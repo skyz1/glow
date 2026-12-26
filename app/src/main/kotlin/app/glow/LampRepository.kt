@@ -1,0 +1,181 @@
+package app.glow
+
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** Null fields stay as they are. An empty change only reads the lamp. */
+data class LampChange(val power: Boolean? = null, val brightness: Int? = null, val cct: Int? = null) {
+    val isEmpty get() = this == LampChange()
+
+    /** [later] wins. */
+    operator fun plus(later: LampChange) =
+        LampChange(later.power ?: power, later.brightness ?: brightness, later.cct ?: cct)
+
+    fun applyTo(state: LampState) =
+        LampState(power ?: state.power, brightness ?: state.brightness, cct ?: state.cct)
+}
+
+/**
+ * [state] includes changes still being sent while [pending]; otherwise it is what the lamp last
+ * confirmed, at [confirmedAt] (epoch milliseconds). It is null until the first successful read.
+ */
+data class Lamp(
+    val address: String,
+    val name: String,
+    val room: String,
+    val state: LampState?,
+    val confirmedAt: Long?,
+    val pending: Boolean,
+    val error: LampError?,
+)
+
+/** Single source of truth for app, widgets, tiles and device controls. */
+@Singleton
+class LampRepository @Inject constructor(
+    private val dao: LampDao,
+    private val transport: LampTransport,
+    private val settings: Settings,
+    /** Must be single-threaded; all mutable state here relies on it. */
+    private val scope: CoroutineScope,
+    private val clock: TimeSource,
+) {
+    private data class Live(
+        val confirmed: LampState? = null,
+        val wanted: LampChange = LampChange(),
+        val pending: Boolean = false,
+        val error: LampError? = null,
+    )
+
+    private class Controller(val session: LampSession) {
+        /** Changes not yet written. New ones merge in, so a fast slider skips to its latest value. */
+        var unsent = LampChange()
+        var worker: Job? = null
+    }
+
+    private val controllers = mutableMapOf<String, Controller>()
+    private val live = MutableStateFlow(emptyMap<String, Live>())
+
+    val lamps: Flow<List<Lamp>> = combine(dao.all(), live) { saved, live ->
+        saved.map { lamp ->
+            val now = live[lamp.address] ?: Live()
+            Lamp(
+                address = lamp.address,
+                name = lamp.name,
+                room = lamp.room,
+                state = (now.confirmed ?: lamp.state)?.let(now.wanted::applyTo),
+                confirmedAt = lamp.confirmedAt,
+                pending = now.pending,
+                error = now.error,
+            )
+        }
+    }.distinctUntilChanged()
+
+    /** Adds a lamp, or renames a known one without losing its state. */
+    suspend fun save(address: String, name: String, room: String) {
+        val known = dao.get(address) ?: SavedLamp(address, name, room)
+        dao.save(known.copy(name = name, room = room))
+    }
+
+    suspend fun remove(address: String) {
+        dao.delete(address)
+        scope.launch {
+            controllers.remove(address)?.session?.close()
+            live.update { it - address }
+        }.join()
+    }
+
+    fun refresh(address: String): Job = set(address, LampChange())
+
+    /** Shows the change at once and sends it. The job ends when the lamp confirmed it or it failed. */
+    fun set(address: String, change: LampChange): Job = scope.launch {
+        val valid = change.copy(
+            brightness = change.brightness?.coerceIn(0..100),
+            cct = change.cct?.let(LampProtocol::snapCct),
+        )
+        val controller = controllers.getOrPut(address) {
+            Controller(LampSession(address, transport, settings, scope, clock))
+        }
+        controller.unsent += valid
+        edit(address) { it.copy(wanted = it.wanted + valid, pending = true, error = null) }
+        val worker = controller.worker?.takeIf { it.isActive }
+            ?: scope.launch { work(address, controller) }.also { controller.worker = it }
+        worker.join()
+    }
+
+    private suspend fun work(address: String, controller: Controller) {
+        if (live.value[address]?.confirmed == null) {
+            val saved = dao.get(address)?.state
+            edit(address) { it.copy(confirmed = saved) }
+        }
+        var error: LampError? = null
+        try {
+            do {
+                val state = controller.session.use { link ->
+                    sendAll(address, controller, link)
+                    readState(link)
+                }
+                edit(address) { it.copy(confirmed = state, wanted = controller.unsent) }
+                dao.saveState(address, state.power, state.brightness, state.cct, System.currentTimeMillis())
+            } while (!controller.unsent.isEmpty)
+        } catch (e: LampException) {
+            error = e.error
+            controller.unsent = LampChange()
+        }
+        // No suspension from the last check of `unsent` to here, so no change can slip in between.
+        edit(address) { it.copy(wanted = LampChange(), pending = false, error = error) }
+    }
+
+    private suspend fun sendAll(address: String, controller: Controller, link: LampLink) {
+        while (!controller.unsent.isEmpty) {
+            val change = controller.unsent
+            controller.unsent = LampChange()
+            val started = clock.markNow()
+            try {
+                // Light settings go out before switching on, to avoid a flash of the old ones.
+                if (change.power == false) send(address, link, LampChange(power = false))
+                change.cct?.let { send(address, link, LampChange(cct = it)) }
+                change.brightness?.let { send(address, link, LampChange(brightness = it)) }
+                if (change.power == true) send(address, link, LampChange(power = true))
+            } catch (e: LampException) {
+                controller.unsent = change + controller.unsent // For the session's retry.
+                throw e
+            }
+            delay(WRITE_INTERVAL - started.elapsedNow())
+        }
+    }
+
+    private suspend fun send(address: String, link: LampLink, one: LampChange) {
+        one.power?.let { link.write(LampProtocol.POWER, LampProtocol.encodePower(it)) }
+        one.brightness?.let { link.write(LampProtocol.BRIGHTNESS, LampProtocol.encodeBrightness(it)) }
+        one.cct?.let { link.write(LampProtocol.CCT, LampProtocol.encodeCct(it)) }
+        edit(address) { it.copy(confirmed = it.confirmed?.let(one::applyTo)) }
+    }
+
+    private suspend fun readState(link: LampLink): LampState {
+        val power = link.read(LampProtocol.POWER)
+        val brightness = link.read(LampProtocol.BRIGHTNESS)
+        val cct = LampProtocol.decodeCct(link.read(LampProtocol.CCT))
+        if (power.size != 1 || brightness.size != 1 || cct == null) {
+            throw LampException("Unexpected answer from the lamp", LampError.REFUSED)
+        }
+        return LampState(power[0] != 0.toByte(), brightness[0].toInt() and 0xFF, cct)
+    }
+
+    private fun edit(address: String, change: (Live) -> Live) =
+        live.update { it + (address to change(it[address] ?: Live())) }
+
+    private companion object {
+        val WRITE_INTERVAL = 100.milliseconds
+    }
+}
