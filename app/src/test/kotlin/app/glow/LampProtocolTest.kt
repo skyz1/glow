@@ -40,6 +40,13 @@ class LampProtocolTest {
         assertNull(LampProtocol.decodeCct(bytes(0x0A), BIG))
     }
 
+    @Test fun snapsCctToWhatTheLampAccepts() {
+        assertEquals(2700, LampProtocol.snapCct(1000))
+        assertEquals(3400, LampProtocol.snapCct(3449))
+        assertEquals(3500, LampProtocol.snapCct(3450))
+        assertEquals(6500, LampProtocol.snapCct(9000))
+    }
+
     @Test fun infersByteOrderOnlyWhenUnambiguous() {
         assertEquals(BIG, LampProtocol.inferCctOrder(bytes(0x0A, 0x8C)))
         assertEquals(LITTLE, LampProtocol.inferCctOrder(bytes(0x8C, 0x0A)))

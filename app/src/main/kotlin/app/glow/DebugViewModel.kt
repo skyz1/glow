@@ -5,10 +5,6 @@ import android.app.Application
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothManager
-import android.bluetooth.le.ScanCallback
-import android.bluetooth.le.ScanResult
-import android.bluetooth.le.ScanSettings
-import android.os.ParcelUuid
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -18,19 +14,31 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.glow.LampProtocol.ByteOrder
+import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
-data class Found(val device: BluetoothDevice, val name: String?, val rssi: Int, val likelyLamp: Boolean)
+data class Found(val address: String, val name: String?, val rssi: Int, val likelyLamp: Boolean)
 
 @SuppressLint("MissingPermission") // The UI only offers actions once the permissions are granted.
-class DebugViewModel(app: Application) : AndroidViewModel(app) {
+@HiltViewModel
+class DebugViewModel @Inject constructor(
+    app: Application,
+    private val repository: LampRepository,
+    private val transport: LampTransport,
+) : AndroidViewModel(app) {
+    val lamps = repository.lamps.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
     private val timeFormat = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
     private var scanJob: Job? = null
@@ -62,41 +70,45 @@ class DebugViewModel(app: Application) : AndroidViewModel(app) {
     fun bluetoothOn() = adapter?.isEnabled == true
 
     fun scan() {
-        val scanner = adapter?.bluetoothLeScanner?.takeIf { bluetoothOn() }
-        if (scanner == null) return log("Bluetooth is off")
         found.clear()
         scanJob?.cancel()
         scanJob = viewModelScope.launch {
-            val callback = object : ScanCallback() {
-                override fun onScanResult(callbackType: Int, result: ScanResult) = add(result)
-                override fun onScanFailed(errorCode: Int) = log("Scan failed, error $errorCode")
-            }
-            val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
             log("Scanning for 15 s")
             scanning = true
             try {
-                scanner.startScan(null, settings, callback)
-                delay(15_000)
+                withTimeoutOrNull(15_000) { transport.scan().collect(::add) }
                 log("Scan finished, ${found.size} devices")
+            } catch (e: LampException) {
+                log("Failed: ${e.message}")
             } finally {
-                if (bluetoothOn()) scanner.stopScan(callback)
                 scanning = false
             }
         }
     }
 
-    private fun add(result: ScanResult) {
-        val address = result.device.address
-        val old = found[address]
-        val name = result.scanRecord?.deviceName ?: result.device.name ?: old?.name
-        val advertised = result.scanRecord?.serviceUuids.orEmpty()
-        val likely = old?.likelyLamp == true || name?.contains("lamp", ignoreCase = true) == true ||
-            ParcelUuid(LampProtocol.SERVICE) in advertised
+    private fun add(advert: Advert) {
+        val old = found[advert.address]
+        val likely = old?.likelyLamp == true || advert.likelyLamp
+        val name = advert.name ?: old?.name
         if (likely && old?.likelyLamp != true) {
-            log("Likely lamp ${label(name, address)}, advertises ${advertised.map { it.uuid.short() }}")
-            log("ADV ${result.scanRecord?.bytes?.hex()}")
+            log("Likely lamp ${label(name, advert.address)}, advertises ${advert.services.map { it.short() }}")
         }
-        found[address] = Found(result.device, name, result.rssi, likely)
+        found[advert.address] = Found(advert.address, name, advert.rssi, likely)
+    }
+
+    fun addToGlow(target: Found) {
+        viewModelScope.launch {
+            repository.save(target.address, target.name ?: "Lamp", "Room")
+            repository.refresh(target.address)
+        }
+    }
+
+    fun remove(lamp: Lamp) {
+        viewModelScope.launch { repository.remove(lamp.address) }
+    }
+
+    fun change(lamp: Lamp, change: LampChange) {
+        repository.set(lamp.address, change)
     }
 
     /** The log gets pasted elsewhere, so only the last two address bytes go in. */
@@ -105,9 +117,9 @@ class DebugViewModel(app: Application) : AndroidViewModel(app) {
     fun connect(target: Found, pin: String) = run("Connecting") {
         scanJob?.cancel()
         dropConnection()
-        val title = label(target.name, target.device.address)
+        val title = label(target.name, target.address)
         for (candidate in listOf(pin, LampProtocol.FACTORY_PIN).distinct()) {
-            val gatt = open(target.device, title) ?: return@run
+            val gatt = open(adapter!!.getRemoteDevice(target.address), title) ?: return@run
             if (gatt.find(LampProtocol.PIN) == null) {
                 logServices(gatt)
                 gatt.close()

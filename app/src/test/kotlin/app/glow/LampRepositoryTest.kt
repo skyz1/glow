@@ -1,0 +1,182 @@
+package app.glow
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import java.util.UUID
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LampRepositoryTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private val lamp = FakeLamp("A")
+    private val transport = FakeLampTransport(lamp)
+    private val dao = FakeDao()
+    private lateinit var settings: Settings
+    private lateinit var repository: LampRepository
+
+    private fun test(body: suspend TestScope.() -> Unit) = runTest {
+        settings = Settings(
+            PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("s.preferences_pb") },
+        )
+        repository = LampRepository(dao, transport, settings, backgroundScope, testScheduler.timeSource)
+        repository.save("A", "Lamp", "Room")
+        body()
+    }
+
+    private suspend fun shown() = repository.lamps.first().single()
+    private fun written(uuid: UUID) = lamp.writes.filter { it.first == uuid }.map { it.second[0].toInt() }
+
+    @Test fun refreshReadsAndSavesTheState() = test {
+        assertNull(shown().state)
+        repository.refresh("A").join()
+        assertEquals(LampState(true, 10, 2700), shown().state)
+        assertEquals(LampState(true, 10, 2700), dao.get("A")!!.state)
+        assertTrue(lamp.writes.isEmpty())
+    }
+
+    @Test fun showsChangesBeforeTheLampConfirmsThem() = test {
+        repository.refresh("A").join()
+        val job = repository.set("A", LampChange(brightness = 80))
+        delay(1)
+        assertEquals(80, shown().state!!.brightness)
+        assertTrue(shown().pending)
+        assertEquals(10, dao.get("A")!!.state!!.brightness)
+        job.join()
+        assertFalse(shown().pending)
+        assertEquals(80, dao.get("A")!!.state!!.brightness)
+    }
+
+    @Test fun throttlesSliderAndSendsTheFinalValue() = test {
+        repository.refresh("A").join()
+        val start = currentTime
+        val jobs = (1..100).map { value ->
+            delay(10)
+            repository.set("A", LampChange(brightness = value))
+        }
+        val dragged = currentTime - start
+        jobs.joinAll()
+        val sent = written(LampProtocol.BRIGHTNESS)
+        assertEquals(100, sent.last())
+        assertTrue("$sent in $dragged ms", sent.size in 5..(dragged / 100 + 2).toInt())
+        assertEquals(sent.sorted(), sent)
+        assertEquals(100, shown().state!!.brightness)
+    }
+
+    @Test fun rollsBackWhenTheLampRefuses() = test {
+        repository.refresh("A").join()
+        lamp.beforeWrite = { throw LampException("no", LampError.REFUSED) }
+        repository.set("A", LampChange(brightness = 80)).join()
+        assertEquals(10, shown().state!!.brightness)
+        assertEquals(LampError.REFUSED, shown().error)
+        assertFalse(shown().pending)
+
+        lamp.beforeWrite = {}
+        repository.set("A", LampChange(cct = 4000)).join()
+        assertNull(shown().error)
+        assertEquals("the refused change must not be sent later", 10, shown().state!!.brightness)
+    }
+
+    @Test fun retriesALostConnectionWithTheSameChange() = test {
+        var failures = 2
+        lamp.beforeWrite = { if (failures-- > 0) throw LampException("lost") }
+        repository.set("A", LampChange(power = false)).join()
+        assertEquals(LampState(false, 10, 2700), shown().state)
+        assertNull(shown().error)
+        assertEquals(3, lamp.connections)
+    }
+
+    @Test fun showsWhatAnotherPhoneChanged() = test {
+        repository.refresh("A").join()
+        lamp.values[LampProtocol.CCT] = LampProtocol.encodeCct(6500)
+        repository.set("A", LampChange(brightness = 50)).join()
+        assertEquals(LampState(true, 50, 6500), shown().state)
+    }
+
+    @Test fun setsTheLightBeforeSwitchingOn() = test {
+        repository.set("A", LampChange(power = true, brightness = 5, cct = 9000)).join()
+        assertEquals(
+            listOf(LampProtocol.CCT, LampProtocol.BRIGHTNESS, LampProtocol.POWER),
+            lamp.writes.map { it.first },
+        )
+        assertEquals(6500, shown().state!!.cct)
+    }
+
+    @Test fun reusesTheConnectionThenHangsUpWhenIdle() = test {
+        repository.refresh("A").join()
+        advanceTimeBy(IDLE_DISCONNECT_MS - 1_000)
+        repository.refresh("A").join()
+        assertEquals(1, lamp.connections)
+        advanceTimeBy(IDLE_DISCONNECT_MS - 1_000)
+        assertTrue(lamp.connected)
+        advanceTimeBy(1_001)
+        assertFalse(lamp.connected)
+        repository.refresh("A").join()
+        assertEquals(2, lamp.connections)
+    }
+
+    @Test fun fallsBackToTheFactoryPinAndRemembersIt() = test {
+        lamp.pin = LampProtocol.FACTORY_PIN
+        repository.refresh("A").join()
+        assertNull(shown().error)
+        assertEquals(LampProtocol.FACTORY_PIN, settings.pin("A"))
+    }
+
+    @Test fun tellsFailuresApart() = test {
+        lamp.pin = "9999"
+        assertEquals(LampError.WRONG_PIN, errorAfterRefresh())
+        lamp.pin = "1234"
+        transport.blocked = LampError.BLUETOOTH_OFF
+        assertEquals(LampError.BLUETOOTH_OFF, errorAfterRefresh())
+        transport.blocked = LampError.PERMISSION_DENIED
+        assertEquals(LampError.PERMISSION_DENIED, errorAfterRefresh())
+        transport.blocked = null
+        lamp.nearby = false
+        assertEquals(LampError.OUT_OF_RANGE, errorAfterRefresh())
+    }
+
+    @Test fun guessesNoPowerOnlyAfterARecentStrongSignal() = test {
+        repository.refresh("A").join()
+        advanceTimeBy(IDLE_DISCONNECT_MS + 1)
+        lamp.nearby = false
+        assertEquals(LampError.NO_POWER, errorAfterRefresh())
+        assertEquals("last known state stays visible", 10, shown().state!!.brightness)
+        advanceTimeBy(600_000)
+        assertEquals(LampError.OUT_OF_RANGE, errorAfterRefresh())
+    }
+
+    private suspend fun errorAfterRefresh(): LampError? {
+        repository.refresh("A").join()
+        return shown().error
+    }
+
+    private class FakeDao : LampDao {
+        private val rows = MutableStateFlow(emptyMap<String, SavedLamp>())
+        override fun all(): Flow<List<SavedLamp>> = rows.map { it.values.toList() }
+        override suspend fun get(address: String) = rows.value[address]
+        override suspend fun save(lamp: SavedLamp) = rows.update { it + (lamp.address to lamp) }
+        override suspend fun delete(address: String) = rows.update { it - address }
+        override suspend fun saveState(address: String, power: Boolean, brightness: Int, cct: Int, at: Long) =
+            rows.update { all ->
+                val row = all[address] ?: return@update all
+                all + (address to row.copy(state = LampState(power, brightness, cct), confirmedAt = at))
+            }
+    }
+}

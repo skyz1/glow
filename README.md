@@ -3,7 +3,7 @@
 A local-only Android app for Paulmann BLE lamps (dimmable, tunable white). No cloud, account or
 analytics; the app does not request the internet permission.
 
-**Status: Phase 1, protocol test.** One debug screen. Nothing here is confirmed on real lamps yet.
+**Status: Phase 2, core.** The app still shows a test screen; the real interface follows.
 
 ## Setup
 
@@ -16,40 +16,57 @@ Needs Android 12+ on the phone, JDK 17+ and Android SDK 37.2 (Gradle downloads i
 
 ## Testing a lamp
 
-Close the official Paulmann app first; the lamp may accept only one connection. For each lamp:
+Close the official Paulmann app first; the lamp may accept only one connection.
 
-1. **Scan**, then tap the lamp. If no entry says "likely a lamp", try the ones with a strong signal.
-2. The app sends the PIN, falls back to `0123`, and then lists and reads all characteristics.
-3. Try **On/Off** and **Brightness**. Does the light follow?
-4. Check the inferred byte order. Try 2700 K and 6500 K. Does the light change from warm to cool?
-5. Run the **sweep** (2000–7000 K, step 100). If all values are accepted, repeat with a smaller step.
-   Watch the light: the lamp may store values it doesn't apply.
-6. **Copy log**. It holds only the last two bytes of each Bluetooth address, but it does include
-   the PIN and the raw advertisement of likely lamps.
+**Lamp cards (the app's core).** Scan, then tap **Add**. The card shows changes at once, sends them,
+and then reads back what the lamp really did. It hangs up after 5 s without use.
+
+**Raw protocol test.** Scan, then tap a lamp to list and read everything it offers. The sweep finds
+the accepted colour temperatures. **Copy log** includes the PIN and part of the Bluetooth address.
+
+## How it works
+
+`LampRepository` is the single source of truth. Per lamp it merges new changes into one unsent
+change, so a dragged slider sends about 10 values a second and always ends on the last one.
+
+- `LampSession`: one lamp's connection on demand, with PIN, retries, backoff and idle disconnect.
+- `LampTransport`: Bluetooth behind an interface. `FakeLampTransport` (debug builds only) replaces it
+  in tests.
+- `GattQueue`: one Bluetooth operation at a time. A timeout ends the connection, since a late answer
+  could otherwise be taken for the next one.
+
+**"No power" is a guess.** Over Bluetooth, a lamp without mains power, out of range or in use by
+another phone looks the same: silent. Glow suggests missing power only if the signal was strong
+within the last 10 minutes.
 
 ## Protocol
 
-Community findings from <https://forum.fhem.de/index.php?topic=57104.0>, **unverified on our lamps**.
-Service `FFB0`, 16-bit UUIDs on the Bluetooth base UUID.
+Service `FFB0`, 16-bit UUIDs on the Bluetooth base UUID. "Measured" means seen in the log of our first
+lamp ("Lamp-WC", firmware v2.3.2). The second lamp is untested. The rest comes from
+<https://forum.fhem.de/index.php?topic=57104.0>.
 
-| UUID | Access | Meaning |
-|------|--------|---------|
-| FFB1 | RW | Auto change; `00001E` = constant |
-| FFB2 | RW | RGB |
-| FFB3 | RW | Clock: year (2 bytes), month, day, hour, minute, second; resets on power loss |
-| FFB4 | RW | Timer, format unknown |
-| FFB5 | RW | Device name |
-| FFB6 | RW | Colour temperature in kelvin, 16 bits, byte order unknown; only some values accepted |
-| FFB7 | RW | Power: 0 off, 1 on |
-| FFB8 | RW | Brightness, 0–100 % |
-| FFB9 | R  | Working mode; `01020000` = white |
-| FFBA | W  | PIN, 4 ASCII bytes. Must be written first, or the lamp disconnects |
-| FFBB | RW | Controller enable; writes have no effect |
+| UUID | Access | Meaning | Measured |
+|------|--------|---------|----------|
+| FFB3 | RW | Clock: year (2 bytes, little-endian), month, day, hour, minute, second | read |
+| FFB4 | RW | Timer, format unknown; reads `00 14 00 00 00 17 00 00` | read |
+| FFB5 | RW | Device name, 14 bytes, padded with zeros | read |
+| FFB6 | RW | Colour temperature in kelvin, 16 bits, **little-endian** | read, written |
+| FFB7 | RW | Power: 0 off, 1 on | read, written |
+| FFB8 | RW | Brightness, 0–100 % | read, written |
+| FFB9 | R  | Working mode; `01 02 00 00` = white | read |
+| FFBA | W  | PIN, 4 ASCII bytes, written with response right after service discovery | yes |
+| FFBB | RW | Controller enable | read |
 
-**Never write 8 bytes to FFBA.** According to the forum script, old PIN + new PIN changes the PIN.
+- **Colour temperature:** 2700–6500 K accepted in steps of 100 K. Anything outside fails with GATT
+  error `0x80`. Smaller steps are untested.
+- **Discovery:** the lamp advertises both `FFB0` and its name.
+- **Speed:** the first connection took 2.8 s including service discovery; a write takes about 90 ms.
+- **Never write 8 bytes to FFBA.** According to the forum script, old PIN + new PIN changes the PIN.
 
-### Assumptions to confirm
+### Still to confirm
 
-- The lamp waits for Android's service discovery before it expects the PIN.
+- Whether settings can be written while the lamp is off.
+- What the light does at brightness 0, which the lamp accepts.
+- Phase 2: the lamp cards and the reconnection time, on a real lamp.
 - A wrong PIN shows up as a disconnect or an error when FFB7 is read.
-- The PIN needs a write with response (used by the forum script).
+- What the lamp resets after being switched off and on twice, and whether that includes the PIN.

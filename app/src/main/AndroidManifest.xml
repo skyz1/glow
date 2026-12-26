@@ -10,6 +10,7 @@
     <!-- No INTERNET permission: the app is local only. -->
 
     <application
+        android:name=".GlowApp"
         android:allowBackup="false"
         android:label="@string/app_name"
         android:supportsRtl="true"

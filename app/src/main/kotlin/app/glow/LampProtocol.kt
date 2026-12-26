@@ -35,6 +35,9 @@ object LampProtocol {
         uuid(0xFFBB) to "controller enable",
     )
 
+    /** The range our first lamp accepts; it answers anything outside with GATT error 0x80. */
+    val CCT_RANGE = 2700..6500
+
     enum class ByteOrder { LITTLE, BIG }
 
     fun uuid(short: Int): UUID = UUID.fromString("%08x-0000-1000-8000-00805f9b34fb".format(short))
@@ -54,7 +57,10 @@ object LampProtocol {
         return byteArrayOf(percent.toByte())
     }
 
-    fun encodeCct(kelvin: Int, order: ByteOrder): ByteArray {
+    /** Clamps to [CCT_RANGE] in steps of 100 K, the only steps tested so far. */
+    fun snapCct(kelvin: Int) = ((kelvin + 50) / 100 * 100).coerceIn(CCT_RANGE)
+
+    fun encodeCct(kelvin: Int, order: ByteOrder = ByteOrder.LITTLE): ByteArray {
         require(kelvin in 0..0xFFFF) { "Colour temperature must fit 16 bits" }
         val high = (kelvin shr 8).toByte()
         val low = kelvin.toByte()
@@ -62,7 +68,7 @@ object LampProtocol {
     }
 
     /** Null unless [bytes] is exactly 2 bytes long. */
-    fun decodeCct(bytes: ByteArray, order: ByteOrder): Int? {
+    fun decodeCct(bytes: ByteArray, order: ByteOrder = ByteOrder.LITTLE): Int? {
         if (bytes.size != 2) return null
         val first = bytes[0].toInt() and 0xFF
         val second = bytes[1].toInt() and 0xFF
