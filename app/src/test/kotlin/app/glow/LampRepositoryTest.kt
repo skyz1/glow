@@ -4,11 +4,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import java.util.UUID
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -162,21 +158,33 @@ class LampRepositoryTest {
         assertEquals(LampError.OUT_OF_RANGE, errorAfterRefresh())
     }
 
+    @Test fun blinksAndRestoresTheOriginalState() = test {
+        repository.blink("A").join()
+        assertEquals(listOf(0, 1, 0, 1, 0, 1), written(LampProtocol.POWER))
+        assertEquals(LampState(true, 10, 2700), shown().state)
+        assertFalse(shown().pending)
+    }
+
+    @Test fun blinkRestoresTheOriginalStateAfterALostConnection() = test {
+        lamp.values[LampProtocol.POWER] = LampProtocol.encodePower(false)
+        var writes = 0
+        lamp.beforeWrite = { if (++writes == 2) throw LampException("lost") } // Just switched over.
+        repository.blink("A").join()
+        assertNull(shown().error)
+        assertEquals(LampState(false, 10, 2700), shown().state)
+    }
+
+    @Test fun changeDuringBlinkIsSentAfterwards() = test {
+        val blink = repository.blink("A")
+        delay(1_500)
+        val change = repository.set("A", LampChange(power = false))
+        joinAll(blink, change)
+        assertEquals(LampState(false, 10, 2700), shown().state)
+        assertEquals(listOf(0, 1, 0, 1, 0, 1, 0), written(LampProtocol.POWER))
+    }
+
     private suspend fun errorAfterRefresh(): LampError? {
         repository.refresh("A").join()
         return shown().error
-    }
-
-    private class FakeDao : LampDao {
-        private val rows = MutableStateFlow(emptyMap<String, SavedLamp>())
-        override fun all(): Flow<List<SavedLamp>> = rows.map { it.values.toList() }
-        override suspend fun get(address: String) = rows.value[address]
-        override suspend fun save(lamp: SavedLamp) = rows.update { it + (lamp.address to lamp) }
-        override suspend fun delete(address: String) = rows.update { it - address }
-        override suspend fun saveState(address: String, power: Boolean, brightness: Int, cct: Int, at: Long) =
-            rows.update { all ->
-                val row = all[address] ?: return@update all
-                all + (address to row.copy(state = LampState(power, brightness, cct), confirmedAt = at))
-            }
     }
 }

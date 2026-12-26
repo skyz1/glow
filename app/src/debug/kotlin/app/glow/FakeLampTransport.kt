@@ -1,9 +1,10 @@
 package app.glow
 
 import java.util.UUID
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.flow
 
 /** A lamp that behaves like the one we measured. */
 class FakeLamp(val address: String, var pin: String = LampProtocol.DEFAULT_PIN) {
@@ -29,8 +30,13 @@ class FakeLampTransport(vararg lamps: FakeLamp) : LampTransport {
     private val lamps = lamps.associateBy { it.address }
     var blocked: LampError? = null
 
-    override fun scan(): Flow<Advert> = lamps.values.filter { it.nearby }
-        .map { Advert(it.address, "Lamp-WC", it.rssi, listOf(LampProtocol.SERVICE), byteArrayOf()) }.asFlow()
+    override fun scan(): Flow<Advert> = flow {
+        blocked?.let { throw LampException("blocked", it) }
+        lamps.values.filter { it.nearby }.forEach {
+            emit(Advert(it.address, "Lamp-WC", it.rssi, listOf(LampProtocol.SERVICE), byteArrayOf()))
+        }
+        awaitCancellation()
+    }
 
     override suspend fun isNearby(address: String) = lamps.getValue(address).nearby
 

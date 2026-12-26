@@ -37,7 +37,7 @@ class DebugViewModel @Inject constructor(
     private val repository: LampRepository,
     private val transport: LampTransport,
 ) : AndroidViewModel(app) {
-    val lamps = repository.lamps.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val lamps = repository.lamps.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
     private val timeFormat = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
@@ -67,8 +67,6 @@ class DebugViewModel @Inject constructor(
         logLines += "${LocalTime.now().format(timeFormat)} $line"
     }
 
-    fun bluetoothOn() = adapter?.isEnabled == true
-
     fun scan() {
         found.clear()
         scanJob?.cancel()
@@ -94,13 +92,6 @@ class DebugViewModel @Inject constructor(
             log("Likely lamp ${label(name, advert.address)}, advertises ${advert.services.map { it.short() }}")
         }
         found[advert.address] = Found(advert.address, name, advert.rssi, likely)
-    }
-
-    fun addToGlow(target: Found) {
-        viewModelScope.launch {
-            repository.save(target.address, target.name ?: "Lamp", "Room")
-            repository.refresh(target.address)
-        }
     }
 
     fun remove(lamp: Lamp) {

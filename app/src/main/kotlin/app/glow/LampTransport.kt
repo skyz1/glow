@@ -14,6 +14,9 @@ enum class LampError {
     NO_POWER,
     WRONG_PIN,
 
+    /** Connected, but the device lacks the Paulmann characteristics. */
+    NOT_A_LAMP,
+
     /** The lamp answered with an error; the connection is still usable. */
     REFUSED,
 

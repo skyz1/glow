@@ -3,7 +3,8 @@
 A local-only Android app for Paulmann BLE lamps (dimmable, tunable white). No cloud, account or
 analytics; the app does not request the internet permission.
 
-**Status: Phase 2, core.** The app still shows a test screen; the real interface follows.
+**Status: Phase 3, onboarding.** Adding a lamp has its real interface; controlling it still uses a test
+screen.
 
 ## Setup
 
@@ -18,8 +19,11 @@ Needs Android 12+ on the phone, JDK 17+ and Android SDK 37.2 (Gradle downloads i
 
 Close the official Paulmann app first; the lamp may accept only one connection.
 
-**Lamp cards (the app's core).** Scan, then tap **Add**. The card shows changes at once, sends them,
-and then reads back what the lamp really did. It hangs up after 5 s without use.
+**Adding a lamp.** Opens by itself when no lamp is saved, otherwise through **Add a lamp**. Pick the
+lamp, let it blink to be sure, choose a room, save. Glow asks for a PIN only if `1234` and `0123` fail.
+
+**Lamp cards.** They show changes at once, send them, and then read back what the lamp really did. Glow
+hangs up after 5 s without use.
 
 **Raw protocol test.** Scan, then tap a lamp to list and read everything it offers. The sweep finds
 the accepted colour temperatures. **Copy log** includes the PIN and part of the Bluetooth address.
@@ -60,13 +64,15 @@ lamp ("Lamp-WC", firmware v2.3.2). The second lamp is untested. The rest comes f
 - **Colour temperature:** 2700–6500 K accepted in steps of 100 K. Anything outside fails with GATT
   error `0x80`. Smaller steps are untested.
 - **Discovery:** the lamp advertises both `FFB0` and its name.
-- **Speed:** the first connection took 2.8 s including service discovery; a write takes about 90 ms.
+- **Speed:** the first connection took 2.8 s including service discovery, a later one 1.3 s. A write
+  takes about 90 ms, and a dragged slider reached the lamp every 100 ms.
 - **Never write 8 bytes to FFBA.** According to the forum script, old PIN + new PIN changes the PIN.
 
 ### Still to confirm
 
 - Whether settings can be written while the lamp is off.
 - What the light does at brightness 0, which the lamp accepts.
-- Phase 2: the lamp cards and the reconnection time, on a real lamp.
+- Why brightness once read 100 % after Glow had set 10 %: a reset at the wall, or another app?
+- Onboarding and the blink, on a real lamp.
 - A wrong PIN shows up as a disconnect or an error when FFB7 is read.
 - What the lamp resets after being switched off and on twice, and whether that includes the PIN.
