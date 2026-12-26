@@ -1,19 +1,11 @@
 package app.glow
 
-import android.Manifest
-import android.bluetooth.BluetoothAdapter
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -45,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -60,13 +53,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.glow.LampProtocol.ByteOrder
-import java.text.DateFormat
 import dagger.hilt.android.AndroidEntryPoint
+import java.text.DateFormat
 import kotlin.math.roundToInt
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val model by viewModels<DebugViewModel>()
+    private val onboarding by viewModels<OnboardingViewModel>()
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,32 +71,30 @@ class MainActivity : ComponentActivity() {
             MaterialExpressiveTheme(
                 colorScheme = if (dark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this),
             ) {
-                Surface(Modifier.fillMaxSize()) { DebugScreen(model) }
+                Surface(Modifier.fillMaxSize()) { Glow(model, onboarding) }
             }
         }
     }
 }
 
-private val permissions = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+@Composable
+private fun Glow(model: DebugViewModel, onboarding: OnboardingViewModel) {
+    val lamps = model.lamps.collectAsState().value ?: return // Still loading.
+    var adding by rememberSaveable { mutableStateOf(lamps.isEmpty()) }
+    if (adding || lamps.isEmpty()) {
+        // Keeps the flow open after the first lamp is saved.
+        LaunchedEffect(Unit) { adding = true }
+        OnboardingScreen(onboarding, canLeave = lamps.isNotEmpty(), onDone = { adding = false })
+    } else {
+        DebugScreen(model, lamps, onAdd = { adding = true })
+    }
+}
 
 @Composable
-private fun DebugScreen(model: DebugViewModel) {
+private fun DebugScreen(model: DebugViewModel, lamps: List<Lamp>, onAdd: () -> Unit) {
     val context = LocalContext.current
-    fun granted() = permissions.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-
-    val lamps by model.lamps.collectAsState()
     var pin by rememberSaveable { mutableStateOf(LampProtocol.DEFAULT_PIN) }
-    var denied by rememberSaveable { mutableStateOf(false) }
-    val enableBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (model.bluetoothOn()) model.scan() else model.log("Bluetooth is off")
-    }
-    fun scan() {
-        denied = false
-        if (model.bluetoothOn()) model.scan() else enableBluetooth.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
-    }
-    val askPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (granted()) scan() else denied = true
-    }
+    val scan = rememberBluetoothGate(onBlocked = { model.log(it.text()) }, onReady = model::scan)
 
     LazyColumn(
         Modifier.fillMaxSize().safeDrawingPadding(),
@@ -113,6 +105,7 @@ private fun DebugScreen(model: DebugViewModel) {
         items(lamps, key = { "lamp ${it.address}" }) { lamp ->
             LampCard(lamp, { model.change(lamp, it) }, { model.remove(lamp) })
         }
+        item { Button(onAdd) { Text("Add a lamp") } }
         item { Text("Raw protocol test", style = MaterialTheme.typography.titleMedium) }
         item {
             OutlinedTextField(
@@ -126,7 +119,7 @@ private fun DebugScreen(model: DebugViewModel) {
         }
         item {
             Buttons {
-                Button({ if (granted()) scan() else askPermissions.launch(permissions) }, enabled = !model.scanning) {
+                Button(scan, enabled = !model.scanning) {
                     Text(if (model.scanning) "Scanning…" else "Scan")
                 }
                 OutlinedButton({
@@ -134,15 +127,6 @@ private fun DebugScreen(model: DebugViewModel) {
                     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                 }) { Text("Copy log") }
                 OutlinedButton({ model.logLines.clear() }) { Text("Clear log") }
-            }
-        }
-        if (denied) item {
-            Column {
-                Text("Glow needs the Nearby devices permission to find your lamps.")
-                OutlinedButton({
-                    val uri = Uri.fromParts("package", context.packageName, null)
-                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
-                }) { Text("Open app settings") }
             }
         }
         model.busy?.let { what ->
@@ -168,11 +152,6 @@ private fun DebugScreen(model: DebugViewModel) {
                     supportingContent = {
                         Text("${found.rssi} dBm" + (if (found.likelyLamp) " · likely a lamp" else "") + " · tap for raw test")
                     },
-                    trailingContent = {
-                        OutlinedButton({ model.addToGlow(found) }, enabled = lamps.none { it.address == found.address }) {
-                            Text("Add")
-                        }
-                    },
                     modifier = Modifier.clickable(enabled) { model.connect(found, pin) },
                 )
             }
@@ -191,7 +170,7 @@ private fun LampCard(lamp: Lamp, onChange: (LampChange) -> Unit, onRemove: () ->
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
             val state = lamp.state
-            Text("${lamp.name} …${lamp.address.takeLast(5)}", style = MaterialTheme.typography.titleMedium)
+            Text("${lamp.room} · ${lamp.name}", style = MaterialTheme.typography.titleMedium)
             Text(
                 when {
                     lamp.pending -> "Sending…"
@@ -226,16 +205,6 @@ private fun LampCard(lamp: Lamp, onChange: (LampChange) -> Unit, onRemove: () ->
             }
         }
     }
-}
-
-private fun LampError.text() = when (this) {
-    LampError.BLUETOOTH_OFF -> "Bluetooth is off"
-    LampError.PERMISSION_DENIED -> "Glow needs the Nearby devices permission"
-    LampError.OUT_OF_RANGE -> "No signal: out of range, without power, or in use by another phone"
-    LampError.NO_POWER -> "No signal, but it was strong a moment ago: probably switched off at the wall, or in use by another phone"
-    LampError.WRONG_PIN -> "The lamp did not accept the PIN"
-    LampError.REFUSED -> "The lamp refused the command"
-    LampError.DROPPED_BY_LAMP, LampError.CONNECTION_FAILED -> "The connection failed"
 }
 
 @Composable
@@ -313,5 +282,5 @@ private fun NumberField(label: String, value: String, modifier: Modifier, onChan
     )
 
 @Composable
-private fun Buttons(content: @Composable () -> Unit) =
+fun Buttons(content: @Composable () -> Unit) =
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }

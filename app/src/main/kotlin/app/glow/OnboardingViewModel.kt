@@ -1,0 +1,121 @@
+package app.glow
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+data class OnboardingState(
+    val step: Step = Step.FIND,
+    val scanning: Boolean = false,
+    /** Whether a scan has finished, so that an empty list means something. */
+    val scanned: Boolean = false,
+    /** Nearby devices that are not added yet, likely lamps first. */
+    val found: List<Advert> = emptyList(),
+    val error: LampError? = null,
+    val picked: Advert? = null,
+    val lamp: LiveLamp = LiveLamp(),
+) {
+    enum class Step { FIND, SET_UP, ADDED }
+}
+
+@HiltViewModel
+class OnboardingViewModel @Inject constructor(
+    private val repository: LampRepository,
+    private val transport: LampTransport,
+    private val settings: Settings,
+) : ViewModel() {
+    private val mutableState = MutableStateFlow(OnboardingState())
+    val state = mutableState.asStateFlow()
+
+    private var scanJob: Job? = null
+    private var lampJob: Job? = null
+
+    /** Back to the start, for the first or the next lamp. */
+    fun restart() {
+        scanJob?.cancel()
+        lampJob?.cancel()
+        mutableState.value = OnboardingState()
+    }
+
+    fun blocked(error: LampError) = mutableState.update { it.copy(error = error) }
+
+    fun scan() {
+        scanJob?.cancel()
+        mutableState.update { it.copy(scanning = true, scanned = false, found = emptyList(), error = null) }
+        scanJob = viewModelScope.launch {
+            val added = repository.lamps.first().map { it.address }
+            var error: LampError? = null
+            try {
+                withTimeoutOrNull(SCAN_MS) {
+                    transport.scan().collect { advert -> if (advert.address !in added) show(advert) }
+                }
+            } catch (e: LampException) {
+                error = e.error
+            }
+            mutableState.update { it.copy(scanning = false, scanned = true, error = error) }
+        }
+    }
+
+    private fun show(advert: Advert) = mutableState.update { state ->
+        val old = state.found.find { it.address == advert.address }
+        when {
+            old == null -> state.copy(found = (state.found + advert).sortedByDescending { it.likelyLamp })
+            // Names and services can arrive in a later packet. Rows stay put otherwise, so that
+            // the list does not move under the user's finger.
+            !old.likelyLamp && advert.likelyLamp || old.name == null && advert.name != null ->
+                state.copy(found = (state.found - old + advert).sortedByDescending { it.likelyLamp })
+            else -> state
+        }
+    }
+
+    /** Connects right away with the known PINs. */
+    fun pick(advert: Advert) {
+        scanJob?.cancel()
+        mutableState.update {
+            it.copy(step = OnboardingState.Step.SET_UP, scanning = false, picked = advert, lamp = LiveLamp(pending = true))
+        }
+        repository.refresh(advert.address)
+        lampJob?.cancel()
+        lampJob = viewModelScope.launch {
+            repository.observe(advert.address).collect { lamp -> mutableState.update { it.copy(lamp = lamp) } }
+        }
+    }
+
+    fun retry() {
+        state.value.picked?.let { repository.refresh(it.address) }
+    }
+
+    fun retryWithPin(pin: String) {
+        val address = state.value.picked?.address ?: return
+        viewModelScope.launch {
+            settings.setPin(address, pin)
+            repository.refresh(address)
+        }
+    }
+
+    fun blink() {
+        state.value.picked?.let { repository.blink(it.address) }
+    }
+
+    fun save(name: String, room: String) {
+        val address = state.value.picked?.address ?: return
+        viewModelScope.launch {
+            repository.save(address, name.trim(), room.trim())
+            repository.refresh(address) // Stores the state, which needs the saved lamp.
+            lampJob?.cancel()
+            mutableState.update { it.copy(step = OnboardingState.Step.ADDED) }
+        }
+    }
+
+    private companion object {
+        const val SCAN_MS = 15_000L
+    }
+}

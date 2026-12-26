@@ -95,7 +95,7 @@ class LampGatt(
         gatt?.close()
     }
 
-    private fun require(uuid: UUID) = find(uuid) ?: throw LampException("${uuid.short()} not found on this device")
+    private fun require(uuid: UUID) = find(uuid) ?: throw LampException("${uuid.short()} not found on this device", LampError.NOT_A_LAMP)
 
     private suspend fun op(name: String, timeoutMs: Long = 5_000, start: () -> Boolean): ByteArray =
         withContext(Dispatchers.Main.immediate) { queue.run(name, timeoutMs, start) }

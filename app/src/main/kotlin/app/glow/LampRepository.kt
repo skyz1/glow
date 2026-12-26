@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -40,6 +41,14 @@ data class Lamp(
     val error: LampError?,
 )
 
+/** What this process knows about a lamp, whether the user has added it or not. */
+data class LiveLamp(
+    val confirmed: LampState? = null,
+    val wanted: LampChange = LampChange(),
+    val pending: Boolean = false,
+    val error: LampError? = null,
+)
+
 /** Single source of truth for app, widgets, tiles and device controls. */
 @Singleton
 class LampRepository @Inject constructor(
@@ -50,13 +59,6 @@ class LampRepository @Inject constructor(
     private val scope: CoroutineScope,
     private val clock: TimeSource,
 ) {
-    private data class Live(
-        val confirmed: LampState? = null,
-        val wanted: LampChange = LampChange(),
-        val pending: Boolean = false,
-        val error: LampError? = null,
-    )
-
     private class Controller(val session: LampSession) {
         /** Changes not yet written. New ones merge in, so a fast slider skips to its latest value. */
         var unsent = LampChange()
@@ -64,11 +66,11 @@ class LampRepository @Inject constructor(
     }
 
     private val controllers = mutableMapOf<String, Controller>()
-    private val live = MutableStateFlow(emptyMap<String, Live>())
+    private val live = MutableStateFlow(emptyMap<String, LiveLamp>())
 
     val lamps: Flow<List<Lamp>> = combine(dao.all(), live) { saved, live ->
         saved.map { lamp ->
-            val now = live[lamp.address] ?: Live()
+            val now = live[lamp.address] ?: LiveLamp()
             Lamp(
                 address = lamp.address,
                 name = lamp.name,
@@ -80,6 +82,9 @@ class LampRepository @Inject constructor(
             )
         }
     }.distinctUntilChanged()
+
+    /** For lamps that are not added yet; [lamps] covers the others. */
+    fun observe(address: String): Flow<LiveLamp> = live.map { it[address] ?: LiveLamp() }.distinctUntilChanged()
 
     /** Adds a lamp, or renames a known one without losing its state. */
     suspend fun save(address: String, name: String, room: String) {
@@ -103,9 +108,7 @@ class LampRepository @Inject constructor(
             brightness = change.brightness?.coerceIn(0..100),
             cct = change.cct?.let(LampProtocol::snapCct),
         )
-        val controller = controllers.getOrPut(address) {
-            Controller(LampSession(address, transport, settings, scope, clock))
-        }
+        val controller = controller(address)
         controller.unsent += valid
         edit(address) { it.copy(wanted = it.wanted + valid, pending = true, error = null) }
         val worker = controller.worker?.takeIf { it.isActive }
@@ -113,7 +116,38 @@ class LampRepository @Inject constructor(
         worker.join()
     }
 
-    private suspend fun work(address: String, controller: Controller) {
+    /** Switches the lamp over and back three times. The job ends with the original state restored. */
+    fun blink(address: String): Job = scope.launch {
+        val controller = controller(address)
+        while (controller.worker?.isActive == true) controller.worker?.join()
+        edit(address) { it.copy(pending = true, error = null) }
+        // Outside the block, because a retry may find the lamp switched over.
+        var original: Boolean? = null
+        var done = false
+        val worker = scope.launch {
+            work(address, controller) { link ->
+                if (!done) {
+                    val power = original ?: readState(link).power.also { original = it }
+                    repeat(3) {
+                        link.write(LampProtocol.POWER, LampProtocol.encodePower(!power))
+                        delay(BLINK_INTERVAL)
+                        link.write(LampProtocol.POWER, LampProtocol.encodePower(power))
+                        delay(BLINK_INTERVAL)
+                    }
+                    done = true
+                }
+            }
+        }
+        controller.worker = worker
+        worker.join()
+    }
+
+    private fun controller(address: String) = controllers.getOrPut(address) {
+        Controller(LampSession(address, transport, settings, scope, clock))
+    }
+
+    /** Runs [first], sends what is unsent and reads the result back. */
+    private suspend fun work(address: String, controller: Controller, first: suspend (LampLink) -> Unit = {}) {
         if (live.value[address]?.confirmed == null) {
             val saved = dao.get(address)?.state
             edit(address) { it.copy(confirmed = saved) }
@@ -122,6 +156,7 @@ class LampRepository @Inject constructor(
         try {
             do {
                 val state = controller.session.use { link ->
+                    first(link)
                     sendAll(address, controller, link)
                     readState(link)
                 }
@@ -172,10 +207,11 @@ class LampRepository @Inject constructor(
         return LampState(power[0] != 0.toByte(), brightness[0].toInt() and 0xFF, cct)
     }
 
-    private fun edit(address: String, change: (Live) -> Live) =
-        live.update { it + (address to change(it[address] ?: Live())) }
+    private fun edit(address: String, change: (LiveLamp) -> LiveLamp) =
+        live.update { it + (address to change(it[address] ?: LiveLamp())) }
 
     private companion object {
         val WRITE_INTERVAL = 100.milliseconds
+        val BLINK_INTERVAL = 400.milliseconds
     }
 }
