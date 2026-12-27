@@ -5,7 +5,6 @@ package app.glow
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
@@ -34,12 +33,11 @@ import kotlin.math.roundToInt
 
 @Composable
 fun BrightnessSlider(value: Int, range: IntRange = 0..100, onFinished: () -> Unit = {}, onChange: (Int) -> Unit) {
-    val colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
     LightSlider(
         value, range, hapticStep = 10, "Brightness", if (value > 0) "$value %" else "Off, 0 %", onChange, onFinished,
     ) {
         SliderDefaults.Track(
-            it, trackCornerSize = 28.dp, modifier = Modifier.height(96.dp), colors = colors, drawStopIndicator = null,
+            it, trackCornerSize = 28.dp, modifier = Modifier.height(96.dp), drawStopIndicator = null,
         )
     }
 }

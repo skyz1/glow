@@ -5,22 +5,16 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,12 +27,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 
 @Composable
 fun FindLampScreen(model: OnboardingViewModel, onPicked: () -> Unit, onCancel: (() -> Unit)?) {
@@ -48,7 +40,7 @@ fun FindLampScreen(model: OnboardingViewModel, onPicked: () -> Unit, onCancel: (
     // Asks for the permission on first launch. Keeps the list when coming back from a lamp.
     LaunchedEffect(Unit) { if (!state.scanning && !state.scanned) find() }
 
-    Step {
+    GlowPage("Find your lamp", onBack = onCancel) {
         FindLamp(
             state, find,
             onPick = {
@@ -60,7 +52,6 @@ fun FindLampScreen(model: OnboardingViewModel, onPicked: () -> Unit, onCancel: (
                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
             },
         )
-        if (onCancel != null) TextButton(onCancel) { Text("Cancel") }
     }
 }
 
@@ -71,15 +62,13 @@ fun SetUpLampScreen(model: OnboardingViewModel, onSaved: () -> Unit, onBack: () 
         // Nothing is picked if Android ended the app in between.
         if (state.picked == null) onBack() else if (state.saved) onSaved()
     }
-    Step {
+    GlowPage("Set up your lamp", onBack = onBack) {
         SetUpLamp(state.lamp, model::blink, model::retry, model::retryWithPin, model::save)
-        TextButton(onBack) { Text("Choose another lamp") }
     }
 }
 
 @Composable
-fun LampAddedScreen(onDone: () -> Unit, onAnother: () -> Unit) = Step {
-    Title("Lamp added")
+fun LampAddedScreen(onDone: () -> Unit, onAnother: () -> Unit) = GlowPage("Lamp added") {
     Text("You can add a lamp in another place later, when you are near it.")
     Buttons {
         Button(onDone) { Text("Done") }
@@ -88,18 +77,10 @@ fun LampAddedScreen(onDone: () -> Unit, onAnother: () -> Unit) = Step {
 }
 
 @Composable
-private fun Step(content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
-    Arrangement.spacedBy(16.dp),
-    content = content,
-)
-
-@Composable
 private fun FindLamp(state: OnboardingState, onFind: () -> Unit, onPick: (Advert) -> Unit, onAppSettings: () -> Unit) {
     var showAll by rememberSaveable { mutableStateOf(false) }
     val (lamps, others) = state.found.partition { it.likelyLamp }
 
-    Title("Find your lamp")
     Text("Switch the lamp on at the wall, stay near it, and close the Paulmann app.")
     if (state.scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
     Status(
@@ -111,12 +92,12 @@ private fun FindLamp(state: OnboardingState, onFind: () -> Unit, onPick: (Advert
             else -> ""
         },
     )
-    lamps.forEach { DeviceCard(it, onPick) }
+    if (lamps.isNotEmpty()) DeviceList(lamps, onPick)
     if (others.isNotEmpty()) {
         TextButton({ showAll = !showAll }) {
             Text(if (showAll) "Hide other devices" else "My lamp isn't listed: show all ${others.size} other devices")
         }
-        if (showAll) others.forEach { DeviceCard(it, onPick) }
+        if (showAll) DeviceList(others, onPick)
     }
     if (!state.scanning) {
         Buttons {
@@ -129,15 +110,18 @@ private fun FindLamp(state: OnboardingState, onFind: () -> Unit, onPick: (Advert
 }
 
 @Composable
-private fun DeviceCard(advert: Advert, onPick: (Advert) -> Unit) {
-    Card(onClick = { onPick(advert) }, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(advert.name ?: "Unnamed device", style = MaterialTheme.typography.titleMedium)
+private fun DeviceList(devices: List<Advert>, onPick: (Advert) -> Unit) =
+    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        devices.forEachIndexed { index, advert ->
             val signal = if (advert.rssi >= -60) "very close" else if (advert.rssi >= -80) "nearby" else "weak signal"
-            Text("…${advert.address.takeLast(5)} · $signal")
+            SegmentedListItem(
+                onClick = { onPick(advert) },
+                shapes = ListItemDefaults.segmentedShapes(index, devices.size),
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceBright),
+                supportingContent = { Text("…${advert.address.takeLast(5)} · $signal") },
+            ) { Text(advert.name ?: "Unnamed device") }
         }
     }
-}
 
 @Composable
 private fun SetUpLamp(
@@ -152,7 +136,6 @@ private fun SetUpLamp(
     var pin by rememberSaveable { mutableStateOf("") }
     val connected = lamp.confirmed != null
 
-    Title("Set up your lamp")
     if (lamp.pending) LinearProgressIndicator(Modifier.fillMaxWidth())
     Status(
         when {
@@ -175,23 +158,20 @@ private fun SetUpLamp(
     }
     if (connected) OutlinedButton(onBlink, enabled = !lamp.pending) { Text("Blink this lamp") }
 
-    Text("Which room is it in?", style = MaterialTheme.typography.titleMedium)
-    Buttons {
-        listOf("Living room", "Bedroom", "Office", "Kitchen").forEach {
-            FilterChip(selected = room == it, onClick = { room = it }, label = { Text(it) })
+    Group("Room and name") {
+        Buttons {
+            listOf("Living room", "Bedroom", "Office", "Kitchen").forEach {
+                FilterChip(selected = room == it, onClick = { room = it }, label = { Text(it) })
+            }
         }
+        val words = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+        OutlinedTextField(room, { room = it }, label = { Text("Room") }, singleLine = true, keyboardOptions = words)
+        OutlinedTextField(name, { name = it }, label = { Text("Lamp name") }, singleLine = true, keyboardOptions = words)
     }
-    val words = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
-    OutlinedTextField(room, { room = it }, label = { Text("Room") }, singleLine = true, keyboardOptions = words)
-    OutlinedTextField(name, { name = it }, label = { Text("Lamp name") }, singleLine = true, keyboardOptions = words)
     Button({ onSave(name, room) }, enabled = connected && name.isNotBlank() && room.isNotBlank()) {
         Text("Save lamp")
     }
 }
-
-@Composable
-private fun Title(text: String) =
-    Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
 
 /** Read out by TalkBack whenever it changes. */
 @Composable

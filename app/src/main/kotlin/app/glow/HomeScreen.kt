@@ -5,21 +5,16 @@ package app.glow
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -44,7 +39,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -62,41 +56,24 @@ fun HomeScreen(
 ) {
     var editedScene by remember { mutableStateOf<Scene?>(null) }
     val haptics = LocalHapticFeedback.current
-    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 112.dp),
-            Arrangement.spacedBy(16.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Glow", Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.displaySmallEmphasized,
-                )
-                FilledTonalIconButton(onAdd) { Icon(painterResource(R.drawable.ic_add), "Add a lamp") }
+    GlowPage(
+        "Glow",
+        actions = { FilledTonalIconButton(onAdd) { Icon(painterResource(R.drawable.ic_add), "Add a lamp") } },
+        toolbar = {
+            HorizontalFloatingToolbar(expanded = true, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors()) {
+                val on = !rooms.anyOn()
+                TextButton(onClick = {
+                    haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                    onChangeAll(LampChange(power = on))
+                }, colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) {
+                    Icon(painterResource(R.drawable.ic_power), null)
+                    Text(if (on) "All on" else "All off", Modifier.padding(start = 8.dp))
+                }
             }
-            rooms.forEach { room -> RoomCard(room, { onChange(room, it) }, { onOpen(room) }) }
-            Text(
-                "Whole home",
-                Modifier.padding(top = 8.dp).semantics { heading() },
-                style = MaterialTheme.typography.titleMediumEmphasized,
-            )
-            SceneButtons(scenes.offeredIn(null), { onChangeAll(it.change) }, { editedScene = it })
-        }
-        HorizontalFloatingToolbar(
-            expanded = true,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = FloatingToolbarDefaults.ScreenOffset),
-            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
-        ) {
-            val on = !rooms.anyOn()
-            TextButton(onClick = {
-                haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
-                onChangeAll(LampChange(power = on))
-            }, colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) {
-                Icon(painterResource(R.drawable.ic_power), null)
-                Text(if (on) "All on" else "All off", Modifier.padding(start = 8.dp))
-            }
-        }
+        },
+    ) {
+        rooms.forEach { room -> RoomCard(room, { onChange(room, it) }, { onOpen(room) }) }
+        Group("Whole home") { SceneButtons(scenes.offeredIn(null), { onChangeAll(it.change) }, { editedScene = it }) }
     }
     editedScene?.let { scene ->
         SceneDialog(scene, rooms.map { it.name }, onSaveScene, onDeleteScene) { editedScene = null }
@@ -106,10 +83,10 @@ fun HomeScreen(
 @Composable
 private fun RoomCard(room: LampRoom, onChange: (LampChange) -> Unit, onOpen: () -> Unit) {
     val haptics = LocalHapticFeedback.current
-    val tint = room.tint(MaterialTheme.colorScheme.surfaceContainerHigh)
+    val tint = room.tint(MaterialTheme.colorScheme.surfaceBright)
     val container by animateColorAsState(tint, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "card")
     val corner by animateDpAsState(
-        if (room.on) 48.dp else 24.dp, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "corner",
+        if (room.on) 44.dp else 28.dp, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "corner",
     )
     val content = contentOn(container)
     Surface(

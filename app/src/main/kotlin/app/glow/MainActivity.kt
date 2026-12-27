@@ -13,14 +13,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -28,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -67,16 +62,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_ROOM = "room"
     }
-}
-
-@Composable
-fun GlowTheme(content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    val dark = isSystemInDarkTheme()
-    MaterialExpressiveTheme(
-        colorScheme = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context),
-        content = content,
-    )
 }
 
 @Serializable private data object HomeKey : NavKey
@@ -134,66 +119,57 @@ private fun Glow(
         popTransitionSpec = { fadeIn(effects) togetherWith fadeOut(effects) + scaleOut(spatial, targetScale = 0.94f) },
         entryProvider = entryProvider {
             entry<HomeKey> {
-                Page {
-                    HomeScreen(
-                        loadedRooms.orEmpty(), scenes, home::change, home::changeAll,
-                        onOpen = { stack.add(RoomKey(it.name)) },
-                        onAdd = {
-                            onboarding.restart()
-                            stack.add(FindLampKey)
-                        },
-                        onSaveScene = home::saveScene,
-                        onDeleteScene = home::deleteScene,
-                    )
-                }
+                HomeScreen(
+                    loadedRooms.orEmpty(), scenes, home::change, home::changeAll,
+                    onOpen = { stack.add(RoomKey(it.name)) },
+                    onAdd = {
+                        onboarding.restart()
+                        stack.add(FindLampKey)
+                    },
+                    onSaveScene = home::saveScene,
+                    onDeleteScene = home::deleteScene,
+                )
             }
             entry<RoomKey> { key ->
-                Page {
-                    loadedRooms?.find { it.name == key.name }?.let { room ->
-                        RoomScreen(room, scenes, { home.change(room, it) }, object : RoomActions {
-                            override fun back() = goBack()
-                            override fun saveScene(scene: Scene) = home.saveScene(scene)
-                            override fun deleteScene(scene: Scene) = home.deleteScene(scene)
-                            override suspend fun pin(lamp: Lamp) = home.pin(lamp)
+                loadedRooms?.find { it.name == key.name }?.let { room ->
+                    RoomScreen(room, scenes, { home.change(room, it) }, object : RoomActions {
+                        override fun back() = goBack()
+                        override fun saveScene(scene: Scene) = home.saveScene(scene)
+                        override fun deleteScene(scene: Scene) = home.deleteScene(scene)
+                        override suspend fun pin(lamp: Lamp) = home.pin(lamp)
 
-                            override fun saveLamp(lamp: Lamp, name: String, room: String, pin: String) =
-                                home.saveLamp(lamp, name, room, pin)
+                        override fun saveLamp(lamp: Lamp, name: String, room: String, pin: String) =
+                            home.saveLamp(lamp, name, room, pin)
 
-                            override fun removeLamp(lamp: Lamp) = home.removeLamp(lamp)
+                        override fun removeLamp(lamp: Lamp) = home.removeLamp(lamp)
 
-                            override fun openProtocolTest() {
-                                stack.add(ProtocolTestKey)
-                            }
-                        })
-                    }
+                        override fun openProtocolTest() {
+                            stack.add(ProtocolTestKey)
+                        }
+                    })
                 }
             }
-            entry<ProtocolTestKey> { Page { DebugScreen(debug) } }
-            entry<FindLampKey> {
-                Page {
-                    FindLampScreen(
-                        onboarding,
-                        onPicked = { stack.add(SetUpLampKey) },
-                        onCancel = if (stack.first() == HomeKey) ::goBack else null,
-                    )
+            entry<ProtocolTestKey> {
+                Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
+                    DebugScreen(debug)
                 }
+            }
+            entry<FindLampKey> {
+                FindLampScreen(
+                    onboarding,
+                    onPicked = { stack.add(SetUpLampKey) },
+                    onCancel = if (stack.first() == HomeKey) ::goBack else null,
+                )
             }
             entry<SetUpLampKey> {
-                Page { SetUpLampScreen(onboarding, onSaved = { show(HomeKey, LampAddedKey) }, onBack = ::goBack) }
+                SetUpLampScreen(onboarding, onSaved = { show(HomeKey, LampAddedKey) }, onBack = ::goBack)
             }
             entry<LampAddedKey> {
-                Page {
-                    LampAddedScreen(onDone = ::goBack) {
-                        onboarding.restart()
-                        show(HomeKey, FindLampKey)
-                    }
+                LampAddedScreen(onDone = ::goBack) {
+                    onboarding.restart()
+                    show(HomeKey, FindLampKey)
                 }
             }
         },
     )
 }
-
-/** Opaque and rounded like the display, so that a shrinking screen looks like a sheet over the previous one. */
-@Composable
-private fun Page(content: @Composable () -> Unit) =
-    Surface(Modifier.fillMaxSize(), shape = MaterialTheme.shapes.extraLarge, content = content)
