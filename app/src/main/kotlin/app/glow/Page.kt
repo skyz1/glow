@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -55,7 +54,7 @@ fun GlowPage(
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
-    toolbar: @Composable () -> Unit = {},
+    fab: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -76,8 +75,7 @@ fun GlowPage(
                 scrollBehavior = scroll,
             )
         },
-        floatingActionButton = toolbar,
-        floatingActionButtonPosition = FabPosition.Center,
+        floatingActionButton = fab,
         containerColor = background,
     ) { insets ->
         Column(

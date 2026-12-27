@@ -9,25 +9,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledIconToggleButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumExtendedFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,27 +55,33 @@ fun HomeScreen(
     val haptics = LocalHapticFeedback.current
     GlowPage(
         "Glow",
-        actions = { FilledTonalIconButton(onAdd) { Icon(painterResource(R.drawable.ic_add), "Add a lamp") } },
-        toolbar = {
-            if (rooms.isNotEmpty()) HorizontalFloatingToolbar(expanded = true, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors()) {
-                val on = !rooms.anyOn()
-                TextButton(onClick = {
-                    haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
-                    onChangeAll(LampChange(power = on))
-                }, colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) {
-                    Icon(painterResource(R.drawable.ic_power), null)
-                    Text(if (on) "All on" else "All off", Modifier.padding(start = 8.dp))
+        fab = {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                FloatingActionButton(
+                    onAdd,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) { Icon(painterResource(R.drawable.ic_add), "Add a lamp") }
+                if (rooms.isNotEmpty()) {
+                    val on = !rooms.anyOn()
+                    MediumExtendedFloatingActionButton(onClick = {
+                        haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                        onChangeAll(LampChange(power = on))
+                    }) {
+                        Icon(painterResource(R.drawable.ic_power), null, Modifier.size(28.dp))
+                        Text(if (on) "All on" else "All off", Modifier.padding(start = 12.dp))
+                    }
                 }
             }
         },
     ) {
         if (rooms.isEmpty()) {
-            Text("No lamps yet.", style = MaterialTheme.typography.bodyLarge)
-            Button(onAdd) { Text("Add a lamp") }
+            Text("No lamps yet. Tap + to add one.", style = MaterialTheme.typography.bodyLarge)
             return@GlowPage
         }
         rooms.forEach { room -> RoomCard(room, { onChange(room, it) }, { onOpen(room) }) }
         Group("Whole home") { SceneButtons(scenes.offeredIn(null), { onChangeAll(it.change) }, { editedScene = it }) }
+        Spacer(Modifier.height(88.dp)) // So that the buttons never cover the last scene.
     }
     editedScene?.let { scene ->
         SceneDialog(scene, rooms.map { it.name }, onSaveScene, onDeleteScene) { editedScene = null }
