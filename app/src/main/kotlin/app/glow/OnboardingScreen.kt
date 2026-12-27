@@ -3,9 +3,9 @@ package app.glow
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -41,50 +41,58 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun OnboardingScreen(model: OnboardingViewModel, canLeave: Boolean, onDone: () -> Unit) {
+fun FindLampScreen(model: OnboardingViewModel, onPicked: () -> Unit, onCancel: (() -> Unit)?) {
     val state by model.state.collectAsState()
     val context = LocalContext.current
     val find = rememberBluetoothGate(onBlocked = model::blocked, onReady = model::scan)
-    fun leave() {
-        model.restart()
-        onDone()
-    }
+    // Asks for the permission on first launch. Keeps the list when coming back from a lamp.
+    LaunchedEffect(Unit) { if (!state.scanning && !state.scanned) find() }
 
-    BackHandler(enabled = canLeave || state.step != OnboardingState.Step.FIND) {
-        if (state.step == OnboardingState.Step.SET_UP) model.restart() else leave()
-    }
-    // Asks for the permission on first launch, and scans again for every further lamp.
-    LaunchedEffect(state.step) {
-        if (state.step == OnboardingState.Step.FIND && !state.scanning && !state.scanned) find()
-    }
-
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
-        Arrangement.spacedBy(16.dp),
-    ) {
-        when (state.step) {
-            OnboardingState.Step.FIND -> {
-                FindLamp(state, find, model::pick) {
-                    val uri = Uri.fromParts("package", context.packageName, null)
-                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
-                }
-                if (canLeave) TextButton(::leave) { Text("Cancel") }
-            }
-            OnboardingState.Step.SET_UP -> {
-                SetUpLamp(state.lamp, model::blink, model::retry, model::retryWithPin, model::save)
-                TextButton(model::restart) { Text("Choose another lamp") }
-            }
-            OnboardingState.Step.ADDED -> {
-                Title("Lamp added")
-                Text("You can add a lamp in another place later, when you are near it.")
-                Buttons {
-                    Button(::leave) { Text("Done") }
-                    OutlinedButton(model::restart) { Text("Add another lamp") }
-                }
-            }
-        }
+    Step {
+        FindLamp(
+            state, find,
+            onPick = {
+                model.pick(it)
+                onPicked()
+            },
+            onAppSettings = {
+                val uri = Uri.fromParts("package", context.packageName, null)
+                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
+            },
+        )
+        if (onCancel != null) TextButton(onCancel) { Text("Cancel") }
     }
 }
+
+@Composable
+fun SetUpLampScreen(model: OnboardingViewModel, onSaved: () -> Unit, onBack: () -> Unit) {
+    val state by model.state.collectAsState()
+    LaunchedEffect(state.saved, state.picked == null) {
+        // Nothing is picked if Android ended the app in between.
+        if (state.picked == null) onBack() else if (state.saved) onSaved()
+    }
+    Step {
+        SetUpLamp(state.lamp, model::blink, model::retry, model::retryWithPin, model::save)
+        TextButton(onBack) { Text("Choose another lamp") }
+    }
+}
+
+@Composable
+fun LampAddedScreen(onDone: () -> Unit, onAnother: () -> Unit) = Step {
+    Title("Lamp added")
+    Text("You can add a lamp in another place later, when you are near it.")
+    Buttons {
+        Button(onDone) { Text("Done") }
+        OutlinedButton(onAnother) { Text("Add another lamp") }
+    }
+}
+
+@Composable
+private fun Step(content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
+    Arrangement.spacedBy(16.dp),
+    content = content,
+)
 
 @Composable
 private fun FindLamp(state: OnboardingState, onFind: () -> Unit, onPick: (Advert) -> Unit, onAppSettings: () -> Unit) {

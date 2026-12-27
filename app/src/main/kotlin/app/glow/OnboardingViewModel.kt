@@ -13,7 +13,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 data class OnboardingState(
-    val step: Step = Step.FIND,
     val scanning: Boolean = false,
     /** Whether a scan has finished, so that an empty list means something. */
     val scanned: Boolean = false,
@@ -22,9 +21,9 @@ data class OnboardingState(
     val error: LampError? = null,
     val picked: Advert? = null,
     val lamp: LiveLamp = LiveLamp(),
-) {
-    enum class Step { FIND, SET_UP, ADDED }
-}
+    /** Whether the picked lamp has been added. */
+    val saved: Boolean = false,
+)
 
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
@@ -37,6 +36,10 @@ class OnboardingViewModel @Inject constructor(
 
     private var scanJob: Job? = null
     private var lampJob: Job? = null
+
+    fun stopScan() {
+        scanJob?.cancel()
+    }
 
     /** Back to the start, for the first or the next lamp. */
     fun restart() {
@@ -80,7 +83,9 @@ class OnboardingViewModel @Inject constructor(
     fun pick(advert: Advert) {
         scanJob?.cancel()
         mutableState.update {
-            it.copy(step = OnboardingState.Step.SET_UP, scanning = false, picked = advert, lamp = LiveLamp(pending = true))
+            it.copy(
+                scanning = false, scanned = true, picked = advert, lamp = LiveLamp(pending = true), saved = false,
+            )
         }
         repository.refresh(advert.address)
         lampJob?.cancel()
@@ -111,7 +116,7 @@ class OnboardingViewModel @Inject constructor(
             repository.save(address, name.trim(), room.trim())
             repository.refresh(address) // Stores the state, which needs the saved lamp.
             lampJob?.cancel()
-            mutableState.update { it.copy(step = OnboardingState.Step.ADDED) }
+            mutableState.update { it.copy(saved = true) }
         }
     }
 

@@ -2,42 +2,41 @@
 
 package app.glow
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /** Tap to apply, hold to edit. Scenes that do not fit move into a menu, where both work too. */
 @Composable
@@ -52,24 +51,30 @@ fun SceneButtons(scenes: List<Scene>, onApply: (Scene) -> Unit, onEdit: (Scene) 
         scenes.forEach { scene ->
             customItem(
                 buttonGroupContent = {
-                    val interactions = remember { MutableInteractionSource() }
-                    SceneButton(
-                        scene.name, interactions, Modifier.animateWidth(interactions), { apply(scene) }, { onEdit(scene) },
-                    )
+                    val press = rememberLongPress({ apply(scene) }, { onEdit(scene) })
+                    FilledTonalButton(
+                        onClick = press.onClick,
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.animateWidth(press.interactions).then(press.semantics),
+                        interactionSource = press.interactions,
+                    ) { Text(scene.name, maxLines = 1) }
                 },
                 menuContent = { menu ->
-                    Text(
-                        scene.name,
-                        Modifier.fillMaxWidth().combinedClickable(
-                            onLongClickLabel = "Edit",
-                            onLongClick = {
-                                menu.dismiss()
-                                onEdit(scene)
-                            },
-                        ) {
+                    val press = rememberLongPress(
+                        onClick = {
                             menu.dismiss()
                             apply(scene)
-                        }.padding(16.dp),
+                        },
+                        onLongClick = {
+                            menu.dismiss()
+                            onEdit(scene)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(scene.name) },
+                        onClick = press.onClick,
+                        modifier = press.semantics,
+                        interactionSource = press.interactions,
                     )
                 },
             )
@@ -78,39 +83,38 @@ fun SceneButtons(scenes: List<Scene>, onApply: (Scene) -> Unit, onEdit: (Scene) 
     Text("Hold a scene to edit it.", style = MaterialTheme.typography.bodySmall)
 }
 
-/** Material's Button has no long press. */
+private class LongPress(val interactions: MutableInteractionSource, val onClick: () -> Unit, val semantics: Modifier)
+
+/** Adds a long press to Material components, which only offer clicks. */
 @Composable
-private fun SceneButton(
-    name: String,
-    interactions: MutableInteractionSource,
-    modifier: Modifier,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-) {
-    val pressed by interactions.collectIsPressedAsState()
-    val corner by animateDpAsState(
-        if (pressed) 8.dp else 24.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "corner",
-    )
-    Box(
-        modifier.heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(corner.coerceAtLeast(0.dp)))
-            .background(MaterialTheme.colorScheme.secondaryContainer)
-            .combinedClickable(
-                interactionSource = interactions,
-                indication = LocalIndication.current,
-                role = Role.Button,
-                onLongClickLabel = "Edit",
-                onLongClick = onLongClick,
-                onClick = onClick,
-            )
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-        Alignment.Center,
-    ) {
-        Text(
-            name, maxLines = 1, color = MaterialTheme.colorScheme.onSecondaryContainer,
-            style = MaterialTheme.typography.labelLarge,
-        )
+private fun rememberLongPress(onClick: () -> Unit, onLongClick: () -> Unit): LongPress {
+    val haptics = LocalHapticFeedback.current
+    val timeout = LocalViewConfiguration.current.longPressTimeoutMillis
+    val interactions = remember { MutableInteractionSource() }
+    val longClick by rememberUpdatedState(onLongClick)
+    var held by remember { mutableStateOf(false) }
+    LaunchedEffect(interactions) {
+        interactions.interactions.collectLatest { interaction ->
+            // Letting go after a long press still counts as a click, unless the press was cancelled.
+            if (interaction is PressInteraction.Press || interaction is PressInteraction.Cancel) held = false
+            if (interaction is PressInteraction.Press) {
+                delay(timeout)
+                held = true
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                longClick()
+            }
+        }
     }
+    return LongPress(
+        interactions,
+        onClick = { if (held) held = false else onClick() },
+        semantics = Modifier.semantics {
+            onLongClick("Edit") {
+                longClick()
+                true
+            }
+        },
+    )
 }
 
 /** For a new scene (id 0) or an existing one. [rooms] are the ones it can be limited to. */

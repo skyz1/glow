@@ -1,6 +1,5 @@
 package app.glow
 
-import app.glow.OnboardingState.Step
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -48,14 +47,14 @@ class OnboardingViewModelTest {
     @Test fun addsBothLampsWithoutAskingForAPin() = test {
         findAndPick("A")
         model.save(" Lamp ", "Bedroom")
-        await { it.step == Step.ADDED }
+        await { it.saved }
 
         model.restart()
         model.scan()
         assertEquals("added lamps are not offered again", listOf("B"), await { it.scanned }.found.map { it.address })
         findAndPick("B")
         model.save("Lamp", "Office")
-        await { it.step == Step.ADDED }
+        await { it.saved }
 
         assertEquals(listOf("Lamp" to "Bedroom", "Lamp" to "Office"), repository.lamps.first().map { it.name to it.room })
         assertTrue("took $currentTime ms", currentTime < 20_000)
