@@ -1,6 +1,5 @@
 package app.glow
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import java.util.UUID
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -14,14 +13,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LampRepositoryTest {
-    @get:Rule val folder = TemporaryFolder()
-
     private val lamp = FakeLamp("A")
     private val transport = FakeLampTransport(lamp)
     private val dao = FakeDao()
@@ -29,9 +24,7 @@ class LampRepositoryTest {
     private lateinit var repository: LampRepository
 
     private fun test(body: suspend TestScope.() -> Unit) = runTest {
-        settings = Settings(
-            PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("s.preferences_pb") },
-        )
+        settings = Settings(FakeDataStore())
         repository = LampRepository(dao, transport, settings, backgroundScope, testScheduler.timeSource)
         repository.save("A", "Lamp", "Room")
         body()

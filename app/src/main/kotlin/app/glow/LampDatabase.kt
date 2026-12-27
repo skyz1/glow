@@ -1,5 +1,6 @@
 package app.glow
 
+import androidx.room3.AutoMigration
 import androidx.room3.Dao
 import androidx.room3.Database
 import androidx.room3.Embedded
@@ -43,7 +44,12 @@ interface LampDao {
     suspend fun delete(address: String)
 }
 
-@Database(entities = [SavedLamp::class], version = 1)
+@Database(
+    entities = [SavedLamp::class, Scene::class],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 abstract class LampDatabase : RoomDatabase() {
     abstract fun lamps(): LampDao
+    abstract fun scenes(): SceneDao
 }

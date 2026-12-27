@@ -1,6 +1,5 @@
 package app.glow
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import app.glow.OnboardingState.Step
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -17,14 +16,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnboardingViewModelTest {
-    @get:Rule val folder = TemporaryFolder()
-
     private val dispatcher = StandardTestDispatcher()
     private val first = FakeLamp("A")
     private val second = FakeLamp("B")
@@ -36,9 +31,7 @@ class OnboardingViewModelTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun test(body: suspend TestScope.() -> Unit) = runTest(dispatcher) {
-        val settings = Settings(
-            PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("s.preferences_pb") },
-        )
+        val settings = Settings(FakeDataStore())
         repository = LampRepository(FakeDao(), transport, settings, backgroundScope, testScheduler.timeSource)
         model = OnboardingViewModel(repository, transport, settings)
         body()

@@ -3,8 +3,8 @@
 A local-only Android app for Paulmann BLE lamps (dimmable, tunable white). No cloud, account or
 analytics; the app does not request the internet permission.
 
-**Status: Phase 3, onboarding.** Adding a lamp has its real interface; controlling it still uses a test
-screen.
+**Status: Phase 4, interface.** Rooms, scenes and settings work in the app. Widgets, tiles and device
+controls follow.
 
 ## Setup
 
@@ -15,18 +15,17 @@ Needs Android 12+ on the phone, JDK 17+ and Android SDK 37.2 (Gradle downloads i
 ./gradlew testDebugUnitTest   # unit tests
 ```
 
-## Testing a lamp
+## Using it
 
-Close the official Paulmann app first; the lamp may accept only one connection.
+- **Add a lamp:** opens by itself when no lamp is saved, otherwise **+**. Close the Paulmann app first;
+  the lamp may accept only one connection. Glow asks for a PIN only if `1234` and `0123` fail.
+- **Home:** tap a room to switch it, the arrow to open it. Scenes here apply to the whole home.
+- **Room:** sliders, scenes, **Save as scene**. The menu holds lamp settings and custom scenes.
+- **Protocol test** (room menu): raw access for checking a lamp we have not measured yet. Its log
+  includes the PIN and part of the Bluetooth address.
 
-**Adding a lamp.** Opens by itself when no lamp is saved, otherwise through **Add a lamp**. Pick the
-lamp, let it blink to be sure, choose a room, save. Glow asks for a PIN only if `1234` and `0123` fail.
-
-**Lamp cards.** They show changes at once, send them, and then read back what the lamp really did. Glow
-hangs up after 5 s without use.
-
-**Raw protocol test.** Scan, then tap a lamp to list and read everything it offers. The sweep finds
-the accepted colour temperatures. **Copy log** includes the PIN and part of the Bluetooth address.
+Changes show at once, go to the lamp, and are then read back. Glow hangs up after 5 s without use and
+reads every lamp again when it opens, since another phone may have changed it.
 
 ## How it works
 
@@ -73,6 +72,6 @@ lamp ("Lamp-WC", firmware v2.3.2). The second lamp is untested. The rest comes f
 - Whether settings can be written while the lamp is off.
 - What the light does at brightness 0, which the lamp accepts.
 - Why brightness once read 100 % after Glow had set 10 %: a reset at the wall, or another app?
-- Onboarding and the blink, on a real lamp.
+- The blink, on a real lamp.
 - A wrong PIN shows up as a disconnect or an error when FFB7 is read.
 - What the lamp resets after being switched off and on twice, and whether that includes the PIN.
