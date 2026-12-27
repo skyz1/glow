@@ -20,6 +20,9 @@ jobs:
           distribution: temurin
           java-version: 25
       - name: Test
+        env:
+          # Robolectric downloads Android itself, past Gradle's repositories.
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
         run: ./gradlew testDebugUnitTest
       - name: Build signed APK
         env:
