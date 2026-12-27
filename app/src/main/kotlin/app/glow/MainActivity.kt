@@ -8,10 +8,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -29,6 +34,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigationevent.NavigationEvent
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.serialization.Serializable
 
@@ -114,9 +120,9 @@ private fun Glow(
     NavDisplay(
         stack,
         onBack = ::goBack,
-        // The back gesture keeps Navigation's default: the screen shrinks and reveals the previous one.
         transitionSpec = { fadeIn(effects) + scaleIn(spatial, initialScale = 0.94f) togetherWith fadeOut(effects) },
         popTransitionSpec = { fadeIn(effects) togetherWith fadeOut(effects) + scaleOut(spatial, targetScale = 0.94f) },
+        predictivePopTransitionSpec = { edge -> backPreview(towardsRight = edge != NavigationEvent.EDGE_RIGHT) },
         entryProvider = entryProvider {
             entry<HomeKey> {
                 HomeScreen(
@@ -172,4 +178,16 @@ private fun Glow(
             }
         },
     )
+}
+
+/**
+ * Android's own proportions: the screen shrinks to 90 % and moves a little away from the finger's
+ * edge. The finger drives the time, so the fade at the end only shows on letting go or a very long swipe.
+ */
+private fun backPreview(towardsRight: Boolean): ContentTransform {
+    val easing = CubicBezierEasing(0f, 0f, 0f, 1f)
+    return EnterTransition.None togetherWith
+        scaleOut(tween(300, easing = easing), targetScale = 0.9f) +
+        slideOutHorizontally(tween(300, easing = easing)) { width -> if (towardsRight) width / 25 else -width / 25 } +
+        fadeOut(tween(50, delayMillis = 250))
 }
