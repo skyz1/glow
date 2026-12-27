@@ -31,7 +31,7 @@ data class SavedLamp(
 
 @Dao
 interface LampDao {
-    @Query("SELECT * FROM lamps ORDER BY room, name")
+    @Query("SELECT * FROM lamps ORDER BY rowid")
     fun all(): Flow<List<SavedLamp>>
 
     @Query("SELECT * FROM lamps WHERE address = :address")

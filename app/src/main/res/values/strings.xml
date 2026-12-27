@@ -1,3 +1,14 @@
 <resources>
     <string name="app_name">Glow</string>
+    <string name="tile_home">All lamps</string>
+    <string name="tile_room_1">Glow room 1</string>
+    <string name="tile_room_2">Glow room 2</string>
+    <string name="tile_room_3">Glow room 3</string>
+    <string name="tile_room_4">Glow room 4</string>
+    <string name="widget_room">Room</string>
+    <string name="widget_room_description">Switch, dim and warm one room</string>
+    <string name="widget_home">All rooms</string>
+    <string name="widget_home_description">Every room at a glance, and all off</string>
+    <string name="widget_scenes">Scenes</string>
+    <string name="widget_scenes_description">Your scenes, one tap each</string>
 </resources>

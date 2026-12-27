@@ -3,8 +3,7 @@
 A local-only Android app for Paulmann BLE lamps (dimmable, tunable white). No cloud, account or
 analytics; the app does not request the internet permission.
 
-**Status: Phase 4, interface.** Rooms, scenes and settings work in the app. Widgets, tiles and device
-controls follow.
+**Status: Phase 5, control without opening the app.** Checked with one real lamp; the second is untested.
 
 ## Setup
 
@@ -29,6 +28,19 @@ Needs Android 12+ on the phone, JDK 17+ and Android SDK 37.2 (Gradle downloads i
 Changes show at once, go to the lamp, and are then read back. Glow hangs up after 5 s without use and
 reads every lamp again when it opens, since another phone may have changed it.
 
+## Without opening the app
+
+Add these under **Widgets and tiles** on Home:
+
+- **Widgets:** one room (switch, brightness steps, warm to cool; hold it to choose another room), all
+  rooms, and scenes.
+- **Quick Settings:** a tile per room (up to four) and one for all lamps. Hold a room's tile to open it.
+- **Device controls:** brightness and colour temperature of each room, both draggable.
+- **App shortcuts:** hold the Glow icon for whole-home scenes.
+
+They say "Updating…" until the lamp has confirmed. If it doesn't, they give the reason and the last
+known state.
+
 ## How it works
 
 `LampRepository` is the single source of truth. Per lamp it merges new changes into one unsent
@@ -39,6 +51,17 @@ change, so a dragged slider sends about 10 values a second and always ends on th
   in tests.
 - `GattQueue`: one Bluetooth operation at a time. A timeout ends the connection, since a late answer
   could otherwise be taken for the next one.
+
+**Background work.** A tap on a widget, tile or shortcut starts `LampService`, a `connectedDevice`
+foreground service, with one `LampCommand`. It ends once the lamp is disconnected again, because Android
+may otherwise freeze the app while it still blocks the lamp. That usually takes less than the 10 s after
+which Android shows a notification. Nothing runs or polls in between.
+
+*Why not CompanionDeviceManager:* it is for starting work without the user or reacting to a device coming
+near. Here every action begins with a tap, which already allows the service, and each lamp would need an
+extra system dialog.
+
+*Not included:* the optional RemoteCompose widget, whose library is still in alpha.
 
 **"No power" is a guess.** Over Bluetooth, a lamp without mains power, out of range or in use by
 another phone looks the same: silent. Glow suggests missing power only if the signal was strong

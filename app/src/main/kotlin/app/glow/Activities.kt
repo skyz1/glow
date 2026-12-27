@@ -1,6 +1,7 @@
 package app.glow
 
 import android.app.Activity
+import android.app.TaskStackBuilder
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -67,6 +68,7 @@ class MainActivity : PageActivity() {
             rooms, scenes, home::change, home::changeAll,
             onOpen = { startActivity(RoomActivity.intent(this, it.name)) },
             onAdd = ::addLamp,
+            onSurfaces = { startActivity(Intent(this, SurfacesActivity::class.java)) },
             onSaveScene = home::saveScene,
             onDeleteScene = home::deleteScene,
         )
@@ -115,6 +117,10 @@ class RoomActivity : PageActivity(), RoomActions {
         private const val ROOM = "room"
         fun intent(context: Context, room: String): Intent =
             Intent(context, RoomActivity::class.java).putExtra(ROOM, room)
+
+        /** For opening from outside the app: back leads to Home. */
+        fun stack(context: Context, room: String): TaskStackBuilder =
+            TaskStackBuilder.create(context).addNextIntentWithParentStack(intent(context, room).setAction(room))
     }
 }
 
@@ -129,7 +135,7 @@ class AddLampActivity : PageActivity() {
     @Composable
     override fun Page() {
         if (added) {
-            LampAddedScreen(onDone = ::finish) {
+            LampAddedScreen(onDone = ::finish, onSurfaces = { startActivity(Intent(this, SurfacesActivity::class.java)) }) {
                 onboarding.restart()
                 added = false
             }

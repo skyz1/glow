@@ -37,7 +37,7 @@ private fun LampRepository.change(room: LampRoom, change: LampChange) = room.lam
 private fun HomePreview() = FakeHome { repository, rooms ->
     HomeScreen(
         rooms, STARTER_SCENES, repository::change,
-        onChangeAll = { change -> rooms.forEach { repository.change(it, change) } }, onOpen = {}, onAdd = {},
+        onChangeAll = { change -> rooms.forEach { repository.change(it, change) } }, onOpen = {}, onAdd = {}, onSurfaces = {},
         onSaveScene = {}, onDeleteScene = {},
     )
 }

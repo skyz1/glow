@@ -31,6 +31,8 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.glance:glance-appwidget:1.2.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-jdk9:1.11.0")
     implementation("androidx.datastore:datastore-preferences:1.3.0")
     implementation("androidx.room3:room3-runtime:3.0.3")
     ksp("androidx.room3:room3-compiler:3.0.3")

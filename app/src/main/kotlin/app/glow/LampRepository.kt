@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Null fields stay as they are. An empty change only reads the lamp. Brightness 0 switches off, any
@@ -113,6 +114,14 @@ class LampRepository @Inject constructor(
             controllers.remove(address)?.session?.close()
             live.update { it - address }
         }.join()
+    }
+
+    /** Until this returns, the app must not be frozen, or a lamp would stay blocked for other phones. */
+    suspend fun awaitDisconnected() = withContext(scope.coroutineContext.minusKey(Job)) {
+        controllers.values.toList().forEach {
+            it.worker?.join()
+            it.session.awaitIdleDisconnect()
+        }
     }
 
     fun refresh(address: String): Job = set(address, LampChange())
