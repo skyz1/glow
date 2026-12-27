@@ -109,7 +109,7 @@ fun RoomScreen(room: LampRoom, scenes: List<Scene>, onChange: (LampChange) -> Un
             }
             if (state != null) {
                 Text("Brightness", style = MaterialTheme.typography.titleMediumEmphasized)
-                BrightnessSlider(state) { onChange(LampChange(brightness = it)) }
+                BrightnessSlider(state, onChange)
                 Text("Colour temperature", style = MaterialTheme.typography.titleMediumEmphasized)
                 WarmthSlider(state.cct) { onChange(LampChange(cct = it)) }
             }
@@ -160,13 +160,19 @@ private fun RoomMenu(room: LampRoom, scenes: List<Scene>, onEdit: (Lamp) -> Unit
 }
 
 @Composable
-private fun BrightnessSlider(state: LampState, onChange: (Int) -> Unit) {
+private fun BrightnessSlider(state: LampState, onChange: (LampChange) -> Unit) {
+    var beforeDrag by remember { mutableStateOf<Int?>(null) }
     val colors = SliderDefaults.colors(
         activeTrackColor = MaterialTheme.colorScheme.primary,
         inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
     )
     LightSlider(
-        state.brightness, 0..100, hapticStep = 10, "Brightness", "${state.brightness} %", onChange,
+        state.level, 0..100, hapticStep = 10, "Brightness", if (state.on) "${state.level} %" else "Off, 0 %",
+        onChange = {
+            val before = beforeDrag ?: state.brightness.also { level -> beforeDrag = level }
+            onChange(if (it == 0) LampChange(power = false, brightness = before) else LampChange(brightness = it))
+        },
+        onFinished = { beforeDrag = null },
         thumb = { SliderDefaults.Thumb(it, thumbSize = DpSize(4.dp, 108.dp)) },
     ) {
         SliderDefaults.Track(
@@ -195,6 +201,7 @@ private fun LightSlider(
     label: String,
     spoken: String,
     onChange: (Int) -> Unit,
+    onFinished: () -> Unit = {},
     thumb: @Composable (MutableInteractionSource) -> Unit,
     track: @Composable (SliderState) -> Unit,
 ) {
@@ -214,7 +221,10 @@ private fun LightSlider(
             slider.value = new
             onChange(new.roundToInt())
         },
-        onValueChangeFinished = { dragging = false },
+        onValueChangeFinished = {
+            dragging = false
+            onFinished()
+        },
         interactionSource = interactions,
         thumb = { thumb(interactions) },
         track = track,

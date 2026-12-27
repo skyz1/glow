@@ -11,16 +11,22 @@ import kotlinx.coroutines.launch
 
 /** The lamps of one room, shown and controlled together. */
 data class LampRoom(val name: String, val lamps: List<Lamp>) {
-    val on get() = lamps.any { it.state?.power == true }
+    val on get() = lamps.any { it.state?.on == true }
 
     /** The setting to show: that of the first lamp that is on, else of the first known one. */
-    val state get() = (lamps.firstOrNull { it.state?.power == true } ?: lamps.firstOrNull { it.state != null })?.state
+    val state get() = (lamps.firstOrNull { it.state?.on == true } ?: lamps.firstOrNull { it.state != null })?.state
     val pending get() = lamps.any { it.pending }
     val error get() = lamps.firstNotNullOfOrNull { it.error }
 
     /** The oldest confirmation, or null if a lamp was never read. */
     val confirmedAt: Long? get() = lamps.map { it.confirmedAt ?: return null }.minOrNull()
 }
+
+/**
+ * Whether "all off" has something to do. Lamps out of reach do not count, or one last seen on in
+ * another place would block "all on" for good.
+ */
+fun List<LampRoom>.anyOn() = filter { it.error == null }.ifEmpty { this }.any { it.on }
 
 fun List<Lamp>.toRooms() = groupBy { it.room }.map { (name, lamps) -> LampRoom(name, lamps) }
 

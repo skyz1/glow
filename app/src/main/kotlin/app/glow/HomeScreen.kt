@@ -20,10 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconToggleButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -38,11 +40,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
@@ -62,7 +62,13 @@ fun HomeScreen(
                 .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 112.dp),
             Arrangement.spacedBy(16.dp),
         ) {
-            Text("Glow", Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmallEmphasized)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Glow", Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.displaySmallEmphasized,
+                )
+                FilledTonalIconButton(onAdd) { Icon(painterResource(R.drawable.ic_add), "Add a lamp") }
+            }
             rooms.forEach { room -> RoomCard(room, { onChange(room, it) }, { onOpen(room) }) }
             Text(
                 "Whole home",
@@ -76,14 +82,14 @@ fun HomeScreen(
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = FloatingToolbarDefaults.ScreenOffset),
             colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
         ) {
+            val on = !rooms.anyOn()
             TextButton(onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.ToggleOff)
-                onChangeAll(LampChange(power = false))
+                haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                onChangeAll(LampChange(power = on))
             }, colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) {
                 Icon(painterResource(R.drawable.ic_power), null)
-                Text("All off", Modifier.padding(start = 8.dp))
+                Text(if (on) "All on" else "All off", Modifier.padding(start = 8.dp))
             }
-            IconButton(onAdd) { Icon(painterResource(R.drawable.ic_add), "Add a lamp") }
         }
     }
 }
@@ -98,13 +104,8 @@ private fun RoomCard(room: LampRoom, onChange: (LampChange) -> Unit, onOpen: () 
     )
     val content = contentOn(container)
     Surface(
-        checked = room.on,
-        onCheckedChange = { on ->
-            haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
-            // Without a known state, "on" would be a guess, so look first.
-            onChange(if (room.state == null) LampChange() else LampChange(power = on))
-        },
-        modifier = Modifier.fillMaxWidth().semantics { role = Role.Switch },
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(corner.coerceAtLeast(0.dp)),
         color = container,
         contentColor = content,
@@ -130,7 +131,22 @@ private fun RoomCard(room: LampRoom, onChange: (LampChange) -> Unit, onOpen: () 
                         )
                     }
                 }
-                IconButton(onOpen) { Icon(painterResource(R.drawable.ic_open), "Open ${room.name}") }
+                FilledIconToggleButton(
+                    checked = room.on,
+                    onCheckedChange = { on ->
+                        haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                        // Without a known state, "on" would be a guess, so look first.
+                        onChange(if (room.state == null) LampChange() else LampChange(power = on))
+                    },
+                    shapes = IconButtonDefaults.toggleableShapes(),
+                    modifier = Modifier.size(72.dp),
+                    colors = IconButtonDefaults.filledIconToggleButtonColors(
+                        containerColor = content.copy(alpha = 0.15f),
+                        contentColor = content,
+                        checkedContainerColor = content,
+                        checkedContentColor = container,
+                    ),
+                ) { Icon(painterResource(R.drawable.ic_power), "${room.name} light", Modifier.size(32.dp)) }
             }
         }
     }

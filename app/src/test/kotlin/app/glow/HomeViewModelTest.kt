@@ -64,6 +64,7 @@ class HomeViewModelTest {
         delay(60_000)
         assertEquals(LampError.OUT_OF_RANGE, room("Office").error)
         assertTrue("still the last known state", room("Office").on)
+        assertFalse("the unreachable lamp must not block all on", model.rooms.value!!.anyOn())
         assertTrue(room("Office").status().startsWith("Last known: On"))
     }
 

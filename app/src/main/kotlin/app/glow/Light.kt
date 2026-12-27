@@ -58,7 +58,7 @@ fun warmth(cct: Int) = when {
 
 /** What is known about the room, and how well. */
 fun LampRoom.status(): String {
-    val light = state?.let { if (on) "On · ${it.brightness} % · ${warmth(it.cct)}" else "Off" }
+    val light = state?.let { if (on) "On · ${it.level} % · ${warmth(it.cct)}" else "Off" }
     val problem = error
     return when {
         problem != null && light != null -> "Last known: $light"

@@ -16,6 +16,10 @@ class FakeDao : LampDao {
     override suspend fun get(address: String) = rows.value[address]
     override suspend fun save(lamp: SavedLamp) = rows.update { it + (lamp.address to lamp) }
     override suspend fun delete(address: String) = rows.update { it - address }
+    override suspend fun setResume(address: String, brightness: Int?) = rows.update { all ->
+        val row = all[address] ?: return@update all
+        all + (address to row.copy(resume = brightness))
+    }
     override suspend fun saveState(address: String, power: Boolean, brightness: Int, cct: Int, at: Long) =
         rows.update { all ->
             val row = all[address] ?: return@update all

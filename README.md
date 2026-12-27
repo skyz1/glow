@@ -19,8 +19,9 @@ Needs Android 12+ on the phone, JDK 17+ and Android SDK 37.2 (Gradle downloads i
 
 - **Add a lamp:** opens by itself when no lamp is saved, otherwise **+**. Close the Paulmann app first;
   the lamp may accept only one connection. Glow asks for a PIN only if `1234` and `0123` fail.
-- **Home:** tap a room to switch it, the arrow to open it. Scenes here apply to the whole home.
-- **Room:** sliders, scenes, **Save as scene**. The menu holds lamp settings and custom scenes.
+- **Home:** tap a room to open it, its power button to switch it. Scenes here apply to the whole home.
+  "All off" turns into "All on" when every lamp in reach is off.
+- **Room:** sliders (0 % is off; switching on again restores the brightness from before), scenes, **Save as scene**. The menu holds lamp settings and custom scenes.
 - **Protocol test** (room menu): raw access for checking a lamp we have not measured yet. Its log
   includes the PIN and part of the Bluetooth address.
 

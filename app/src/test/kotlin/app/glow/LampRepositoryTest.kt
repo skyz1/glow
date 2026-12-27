@@ -151,6 +151,35 @@ class LampRepositoryTest {
         assertEquals(LampError.OUT_OF_RANGE, errorAfterRefresh())
     }
 
+    @Test fun dimmingToZeroSwitchesOffAndLaterResumesTheOldBrightness() = test {
+        repository.set("A", LampChange(brightness = 60)).join()
+        repository.set("A", LampChange(brightness = 1)).join()
+        lamp.writes.clear()
+        repository.set("A", LampChange(power = false, brightness = 60)).join()
+        assertEquals("only 'off' goes out", listOf(LampProtocol.POWER), lamp.writes.map { it.first })
+        assertEquals(0, shown().state!!.level)
+
+        repository.refresh("A").join()
+        repository.set("A", LampChange(power = true)).join()
+        assertEquals(60, shown().state!!.level)
+        assertNull(dao.get("A")!!.resume)
+    }
+
+    @Test fun brightnessAloneSwitchesOnAndOff() = test {
+        repository.set("A", LampChange(brightness = 0)).join()
+        assertFalse(shown().state!!.on)
+        repository.set("A", LampChange(brightness = 30)).join()
+        assertEquals(LampState(true, 30, 2700), shown().state)
+    }
+
+    @Test fun switchesOnVisiblyWhenAnotherAppLeftZeroPercent() = test {
+        lamp.values[LampProtocol.BRIGHTNESS] = LampProtocol.encodeBrightness(0)
+        repository.refresh("A").join()
+        assertFalse(shown().state!!.on)
+        repository.set("A", LampChange(power = true)).join()
+        assertTrue(shown().state!!.on)
+    }
+
     @Test fun blinksAndRestoresTheOriginalState() = test {
         repository.blink("A").join()
         assertEquals(listOf(0, 1, 0, 1, 0, 1), written(LampProtocol.POWER))
