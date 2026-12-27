@@ -30,7 +30,10 @@ class FakeDao : LampDao {
 class FakeSceneDao : SceneDao {
     val rows = MutableStateFlow(emptyList<Scene>())
     override fun all(): Flow<List<Scene>> = rows
-    override suspend fun add(scene: Scene) = rows.update { it + scene.copy(id = it.size + 1L) }
+    override suspend fun save(scene: Scene) = rows.update { all ->
+        if (scene.id != 0L) all.map { if (it.id == scene.id) scene else it }
+        else all + scene.copy(id = (all.maxOfOrNull { it.id } ?: 0) + 1)
+    }
     override suspend fun delete(id: Long) = rows.update { all -> all.filter { it.id != id } }
     override suspend fun moveRoom(from: String, to: String) =
         rows.update { all -> all.map { if (it.room == from) it.copy(room = to) else it } }

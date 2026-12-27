@@ -36,8 +36,9 @@ private fun LampRepository.change(room: LampRoom, change: LampChange) = room.lam
 @Composable
 private fun HomePreview() = FakeHome { repository, rooms ->
     HomeScreen(
-        rooms, BUILT_IN_SCENES, repository::change,
+        rooms, STARTER_SCENES, repository::change,
         onChangeAll = { change -> rooms.forEach { repository.change(it, change) } }, onOpen = {}, onAdd = {},
+        onSaveScene = {}, onDeleteScene = {},
     )
 }
 
@@ -46,9 +47,9 @@ private fun HomePreview() = FakeHome { repository, rooms ->
 @Composable
 private fun RoomPreview() = FakeHome { repository, rooms ->
     val room = rooms.first()
-    RoomScreen(room, BUILT_IN_SCENES, { repository.change(room, it) }, object : RoomActions {
+    RoomScreen(room, STARTER_SCENES, { repository.change(room, it) }, object : RoomActions {
         override fun back() = Unit
-        override fun addScene(scene: Scene) = Unit
+        override fun saveScene(scene: Scene) = Unit
         override fun deleteScene(scene: Scene) = Unit
         override suspend fun pin(lamp: Lamp) = LampProtocol.DEFAULT_PIN
         override fun saveLamp(lamp: Lamp, name: String, room: String, pin: String) = Unit

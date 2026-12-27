@@ -33,6 +33,7 @@ fun List<Lamp>.toRooms() = groupBy { it.room }.map { (name, lamps) -> LampRoom(n
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val repository: LampRepository,
+    allScenes: Scenes,
     private val sceneDao: SceneDao,
     private val settings: Settings,
 ) : ViewModel() {
@@ -40,8 +41,7 @@ class HomeViewModel @Inject constructor(
     val rooms = repository.lamps.map { it.toRooms() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val scenes = sceneDao.all().map { BUILT_IN_SCENES + it }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BUILT_IN_SCENES)
+    val scenes = allScenes.all.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Reads every lamp, because another phone may have changed it. */
     fun refresh() = rooms.value.orEmpty().forEach { change(it, LampChange()) }
@@ -50,8 +50,8 @@ class HomeViewModel @Inject constructor(
 
     fun changeAll(change: LampChange) = rooms.value.orEmpty().forEach { change(it, change) }
 
-    fun addScene(scene: Scene) {
-        viewModelScope.launch { sceneDao.add(scene) }
+    fun saveScene(scene: Scene) {
+        viewModelScope.launch { sceneDao.save(scene) }
     }
 
     fun deleteScene(scene: Scene) {

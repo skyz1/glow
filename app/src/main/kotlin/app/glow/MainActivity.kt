@@ -124,6 +124,8 @@ private fun Glow(
                     screen = Screen.ROOM
                 },
                 onAdd = { screen = Screen.ADD },
+                onSaveScene = home::saveScene,
+                onDeleteScene = home::deleteScene,
             )
             Screen.ROOM -> rooms.find { it.name == roomName }?.let { room ->
                 RoomScreen(room, scenes, { home.change(room, it) }, object : RoomActions {
@@ -131,7 +133,7 @@ private fun Glow(
                         screen = Screen.HOME
                     }
 
-                    override fun addScene(scene: Scene) = home.addScene(scene)
+                    override fun saveScene(scene: Scene) = home.saveScene(scene)
                     override fun deleteScene(scene: Scene) = home.deleteScene(scene)
                     override suspend fun pin(lamp: Lamp) = home.pin(lamp)
 

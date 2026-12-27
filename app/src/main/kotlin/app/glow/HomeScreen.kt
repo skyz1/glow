@@ -34,6 +34,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -54,7 +57,10 @@ fun HomeScreen(
     onChangeAll: (LampChange) -> Unit,
     onOpen: (LampRoom) -> Unit,
     onAdd: () -> Unit,
+    onSaveScene: (Scene) -> Unit,
+    onDeleteScene: (Scene) -> Unit,
 ) {
+    var editedScene by remember { mutableStateOf<Scene?>(null) }
     val haptics = LocalHapticFeedback.current
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         Column(
@@ -75,7 +81,7 @@ fun HomeScreen(
                 Modifier.padding(top = 8.dp).semantics { heading() },
                 style = MaterialTheme.typography.titleMediumEmphasized,
             )
-            SceneButtons(scenes.offeredIn(null), { onChangeAll(it.change) })
+            SceneButtons(scenes.offeredIn(null), { onChangeAll(it.change) }, { editedScene = it })
         }
         HorizontalFloatingToolbar(
             expanded = true,
@@ -91,6 +97,9 @@ fun HomeScreen(
                 Text(if (on) "All on" else "All off", Modifier.padding(start = 8.dp))
             }
         }
+    }
+    editedScene?.let { scene ->
+        SceneDialog(scene, rooms.map { it.name }, onSaveScene, onDeleteScene) { editedScene = null }
     }
 }
 

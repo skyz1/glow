@@ -5,9 +5,6 @@ package app.glow
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -22,9 +19,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.graphics.shapes.Morph
 import java.text.DateFormat
 
@@ -91,23 +86,6 @@ fun LightGlyph(on: Boolean, color: Color, modifier: Modifier = Modifier) {
             scale(size.width, size.height, Offset.Zero) {
                 drawPath(morph.toPath(progress.coerceIn(0f, 1f), path), fill)
             }
-        }
-    }
-}
-
-/** Scenes that do not fit move into a menu. */
-@Composable
-fun SceneButtons(scenes: List<Scene>, onApply: (Scene) -> Unit, modifier: Modifier = Modifier) {
-    val haptics = LocalHapticFeedback.current
-    ButtonGroup({ ButtonGroupDefaults.OverflowIndicator(it) }, modifier.fillMaxWidth()) {
-        scenes.forEach { scene ->
-            clickableItem(
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    onApply(scene)
-                },
-                label = scene.name,
-            )
         }
     }
 }

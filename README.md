@@ -21,7 +21,8 @@ Needs Android 12+ on the phone, JDK 17+ and Android SDK 37.2 (Gradle downloads i
   the lamp may accept only one connection. Glow asks for a PIN only if `1234` and `0123` fail.
 - **Home:** tap a room to open it, its power button to switch it. Scenes here apply to the whole home.
   "All off" turns into "All on" when every lamp in reach is off.
-- **Room:** sliders (0 % is off; switching on again restores the brightness from before), scenes, **Save as scene**. The menu holds lamp settings and custom scenes.
+- **Room:** sliders (0 % is off; switching on again restores the brightness from before), scenes, **Save as scene**. The menu holds the lamp settings.
+- **Scenes:** tap to apply, hold to edit or remove. Relax, Focus and Night are ordinary scenes, too.
 - **Protocol test** (room menu): raw access for checking a lamp we have not measured yet. Its log
   includes the PIN and part of the Bluetooth address.
 
