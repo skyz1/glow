@@ -1,0 +1,7 @@
+<resources>
+    <!-- Follows dark mode from the first frame on, before Compose draws. -->
+    <style name="Theme.Glow" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+    </style>
+</resources>

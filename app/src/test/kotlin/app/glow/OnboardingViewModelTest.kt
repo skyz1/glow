@@ -1,7 +1,5 @@
 package app.glow
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import app.glow.OnboardingState.Step
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -17,14 +15,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnboardingViewModelTest {
-    @get:Rule val folder = TemporaryFolder()
-
     private val dispatcher = StandardTestDispatcher()
     private val first = FakeLamp("A")
     private val second = FakeLamp("B")
@@ -36,9 +30,7 @@ class OnboardingViewModelTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun test(body: suspend TestScope.() -> Unit) = runTest(dispatcher) {
-        val settings = Settings(
-            PreferenceDataStoreFactory.create(scope = backgroundScope) { folder.root.resolve("s.preferences_pb") },
-        )
+        val settings = Settings(FakeDataStore())
         repository = LampRepository(FakeDao(), transport, settings, backgroundScope, testScheduler.timeSource)
         model = OnboardingViewModel(repository, transport, settings)
         body()
@@ -48,21 +40,22 @@ class OnboardingViewModelTest {
 
     private suspend fun findAndPick(address: String): OnboardingState {
         model.scan()
-        model.pick(await { state -> state.found.any { it.address == address } }.found.first { it.address == address })
+        await { state -> state.found.any { it.address == address } }
+        model.pick(address)
         return await { !it.lamp.pending }
     }
 
     @Test fun addsBothLampsWithoutAskingForAPin() = test {
         findAndPick("A")
         model.save(" Lamp ", "Bedroom")
-        await { it.step == Step.ADDED }
+        await { it.saved }
 
         model.restart()
         model.scan()
         assertEquals("added lamps are not offered again", listOf("B"), await { it.scanned }.found.map { it.address })
         findAndPick("B")
         model.save("Lamp", "Office")
-        await { it.step == Step.ADDED }
+        await { it.saved }
 
         assertEquals(listOf("Lamp" to "Bedroom", "Lamp" to "Office"), repository.lamps.first().map { it.name to it.room })
         assertTrue("took $currentTime ms", currentTime < 20_000)
@@ -97,7 +90,7 @@ class OnboardingViewModelTest {
         model.scan()
         val advert = await { it.found.isNotEmpty() }.found.first()
         first.nearby = false
-        model.pick(advert)
+        model.pick(advert.address)
         assertEquals(LampError.OUT_OF_RANGE, await { it.lamp.error != null }.lamp.error)
         first.nearby = true
         model.retry()

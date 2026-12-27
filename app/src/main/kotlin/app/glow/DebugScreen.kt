@@ -2,13 +2,7 @@ package app.glow
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -16,29 +10,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,45 +38,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.glow.LampProtocol.ByteOrder
-import dagger.hilt.android.AndroidEntryPoint
-import java.text.DateFormat
 import kotlin.math.roundToInt
 
-@AndroidEntryPoint
-class MainActivity : ComponentActivity() {
-    private val model by viewModels<DebugViewModel>()
-    private val onboarding by viewModels<OnboardingViewModel>()
-
-    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent {
-            val dark = isSystemInDarkTheme()
-            MaterialExpressiveTheme(
-                colorScheme = if (dark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this),
-            ) {
-                Surface(Modifier.fillMaxSize()) { Glow(model, onboarding) }
-            }
-        }
-    }
-}
-
+/** Raw protocol access for checking a lamp we have not measured yet. */
 @Composable
-private fun Glow(model: DebugViewModel, onboarding: OnboardingViewModel) {
-    val lamps = model.lamps.collectAsState().value ?: return // Still loading.
-    var adding by rememberSaveable { mutableStateOf(lamps.isEmpty()) }
-    if (adding || lamps.isEmpty()) {
-        // Keeps the flow open after the first lamp is saved.
-        LaunchedEffect(Unit) { adding = true }
-        OnboardingScreen(onboarding, canLeave = lamps.isNotEmpty(), onDone = { adding = false })
-    } else {
-        DebugScreen(model, lamps, onAdd = { adding = true })
-    }
-}
-
-@Composable
-private fun DebugScreen(model: DebugViewModel, lamps: List<Lamp>, onAdd: () -> Unit) {
+fun DebugScreen(model: DebugViewModel) {
     val context = LocalContext.current
     var pin by rememberSaveable { mutableStateOf(LampProtocol.DEFAULT_PIN) }
     val scan = rememberBluetoothGate(onBlocked = { model.log(it.text()) }, onReady = model::scan)
@@ -101,12 +52,7 @@ private fun DebugScreen(model: DebugViewModel, lamps: List<Lamp>, onAdd: () -> U
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { Text("Glow test screen", style = MaterialTheme.typography.headlineSmall) }
-        items(lamps, key = { "lamp ${it.address}" }) { lamp ->
-            LampCard(lamp, { model.change(lamp, it) }, { model.remove(lamp) })
-        }
-        item { Button(onAdd) { Text("Add a lamp") } }
-        item { Text("Raw protocol test", style = MaterialTheme.typography.titleMedium) }
+        item { Text("Raw protocol test", style = MaterialTheme.typography.headlineSmall) }
         item {
             OutlinedTextField(
                 pin,
@@ -160,49 +106,6 @@ private fun DebugScreen(model: DebugViewModel, lamps: List<Lamp>, onAdd: () -> U
         item { HorizontalDivider() }
         items(model.logLines.asReversed()) {
             Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-        }
-    }
-}
-
-/** Goes through the repository, unlike the raw controls below it. */
-@Composable
-private fun LampCard(lamp: Lamp, onChange: (LampChange) -> Unit, onRemove: () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-            val state = lamp.state
-            Text("${lamp.room} · ${lamp.name}", style = MaterialTheme.typography.titleMedium)
-            Text(
-                when {
-                    lamp.pending -> "Sending…"
-                    lamp.error != null -> lamp.error.text()
-                    lamp.confirmedAt != null -> "Confirmed at ${DateFormat.getTimeInstance().format(lamp.confirmedAt)}"
-                    else -> "Not read yet"
-                },
-            )
-            if (state != null) {
-                Text("${if (state.power) "On" else "Off"} · ${state.brightness} % · ${state.cct} K")
-                Slider(
-                    value = state.brightness.toFloat(),
-                    onValueChange = { onChange(LampChange(brightness = it.roundToInt())) },
-                    valueRange = 0f..100f,
-                    modifier = Modifier.semantics { contentDescription = "Brightness in percent" },
-                )
-                Slider(
-                    value = state.cct.toFloat(),
-                    onValueChange = { onChange(LampChange(cct = it.roundToInt())) },
-                    valueRange = LampProtocol.CCT_RANGE.run { first.toFloat()..last.toFloat() },
-                    modifier = Modifier.semantics { contentDescription = "Colour temperature in kelvin" },
-                )
-            }
-            Buttons {
-                if (state != null) {
-                    Button({ onChange(LampChange(power = !state.power)) }) {
-                        Text(if (state.power) "Turn off" else "Turn on")
-                    }
-                }
-                OutlinedButton({ onChange(LampChange()) }) { Text("Refresh") }
-                OutlinedButton(onRemove) { Text("Remove") }
-            }
         }
     }
 }

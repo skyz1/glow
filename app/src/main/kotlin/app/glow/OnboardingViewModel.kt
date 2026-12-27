@@ -13,18 +13,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 data class OnboardingState(
-    val step: Step = Step.FIND,
     val scanning: Boolean = false,
     /** Whether a scan has finished, so that an empty list means something. */
     val scanned: Boolean = false,
     /** Nearby devices that are not added yet, likely lamps first. */
     val found: List<Advert> = emptyList(),
     val error: LampError? = null,
-    val picked: Advert? = null,
+    /** Address of the lamp being set up. */
+    val picked: String? = null,
     val lamp: LiveLamp = LiveLamp(),
-) {
-    enum class Step { FIND, SET_UP, ADDED }
-}
+    /** Whether the picked lamp has been added. */
+    val saved: Boolean = false,
+)
 
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
@@ -37,6 +37,12 @@ class OnboardingViewModel @Inject constructor(
 
     private var scanJob: Job? = null
     private var lampJob: Job? = null
+
+    /** Keeps the list for coming back from a lamp. */
+    fun stopScan() {
+        scanJob?.cancel()
+        mutableState.update { it.copy(scanning = false, scanned = true) }
+    }
 
     /** Back to the start, for the first or the next lamp. */
     fun restart() {
@@ -77,24 +83,27 @@ class OnboardingViewModel @Inject constructor(
     }
 
     /** Connects right away with the known PINs. */
-    fun pick(advert: Advert) {
+    fun pick(address: String) {
+        if (state.value.picked == address) return
         scanJob?.cancel()
         mutableState.update {
-            it.copy(step = OnboardingState.Step.SET_UP, scanning = false, picked = advert, lamp = LiveLamp(pending = true))
+            it.copy(
+                scanning = false, scanned = true, picked = address, lamp = LiveLamp(pending = true), saved = false,
+            )
         }
-        repository.refresh(advert.address)
+        repository.refresh(address)
         lampJob?.cancel()
         lampJob = viewModelScope.launch {
-            repository.observe(advert.address).collect { lamp -> mutableState.update { it.copy(lamp = lamp) } }
+            repository.observe(address).collect { lamp -> mutableState.update { it.copy(lamp = lamp) } }
         }
     }
 
     fun retry() {
-        state.value.picked?.let { repository.refresh(it.address) }
+        state.value.picked?.let(repository::refresh)
     }
 
     fun retryWithPin(pin: String) {
-        val address = state.value.picked?.address ?: return
+        val address = state.value.picked ?: return
         viewModelScope.launch {
             settings.setPin(address, pin)
             repository.refresh(address)
@@ -102,16 +111,16 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun blink() {
-        state.value.picked?.let { repository.blink(it.address) }
+        state.value.picked?.let(repository::blink)
     }
 
     fun save(name: String, room: String) {
-        val address = state.value.picked?.address ?: return
+        val address = state.value.picked ?: return
         viewModelScope.launch {
             repository.save(address, name.trim(), room.trim())
             repository.refresh(address) // Stores the state, which needs the saved lamp.
             lampJob?.cancel()
-            mutableState.update { it.copy(step = OnboardingState.Step.ADDED) }
+            mutableState.update { it.copy(saved = true) }
         }
     }
 

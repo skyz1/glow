@@ -11,11 +11,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Null fields stay as they are. An empty change only reads the lamp. */
+/**
+ * Null fields stay as they are. An empty change only reads the lamp. Brightness 0 switches off, any
+ * other brightness switches on, unless [power] is false: then it is the one to switch on with later.
+ */
 data class LampChange(val power: Boolean? = null, val brightness: Int? = null, val cct: Int? = null) {
     val isEmpty get() = this == LampChange()
 
@@ -23,13 +28,20 @@ data class LampChange(val power: Boolean? = null, val brightness: Int? = null, v
     operator fun plus(later: LampChange) =
         LampChange(later.power ?: power, later.brightness ?: brightness, later.cct ?: cct)
 
+    fun normalized() = when {
+        brightness == null -> this
+        brightness <= 0 -> copy(power = false, brightness = null)
+        else -> copy(power = power ?: true, brightness = brightness.coerceAtMost(100))
+    }.let { it.copy(cct = it.cct?.let(LampProtocol::snapCct)) }
+
     fun applyTo(state: LampState) =
         LampState(power ?: state.power, brightness ?: state.brightness, cct ?: state.cct)
 }
 
 /**
  * [state] includes changes still being sent while [pending]; otherwise it is what the lamp last
- * confirmed, at [confirmedAt] (epoch milliseconds). It is null until the first successful read.
+ * confirmed, at [confirmedAt] (epoch milliseconds). While off, its brightness is the one the lamp
+ * will switch on with. It is null until the first successful read.
  */
 data class Lamp(
     val address: String,
@@ -75,13 +87,16 @@ class LampRepository @Inject constructor(
                 address = lamp.address,
                 name = lamp.name,
                 room = lamp.room,
-                state = (now.confirmed ?: lamp.state)?.let(now.wanted::applyTo),
+                state = (now.confirmed ?: lamp.state)?.resuming(lamp.resume)?.let(now.wanted::applyTo),
                 confirmedAt = lamp.confirmedAt,
                 pending = now.pending,
                 error = now.error,
             )
         }
     }.distinctUntilChanged()
+
+    /** The latest [lamps], so that a new screen can draw at once. Null until the database is read. */
+    val latestLamps = lamps.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** For lamps that are not added yet; [lamps] covers the others. */
     fun observe(address: String): Flow<LiveLamp> = live.map { it[address] ?: LiveLamp() }.distinctUntilChanged()
@@ -104,10 +119,7 @@ class LampRepository @Inject constructor(
 
     /** Shows the change at once and sends it. The job ends when the lamp confirmed it or it failed. */
     fun set(address: String, change: LampChange): Job = scope.launch {
-        val valid = change.copy(
-            brightness = change.brightness?.coerceIn(0..100),
-            cct = change.cct?.let(LampProtocol::snapCct),
-        )
+        val valid = change.normalized()
         val controller = controller(address)
         controller.unsent += valid
         edit(address) { it.copy(wanted = it.wanted + valid, pending = true, error = null) }
@@ -160,6 +172,7 @@ class LampRepository @Inject constructor(
                     sendAll(address, controller, link)
                     readState(link)
                 }
+                if (state.on) dao.setResume(address, null)
                 edit(address) { it.copy(confirmed = state, wanted = controller.unsent) }
                 dao.saveState(address, state.power, state.brightness, state.cct, System.currentTimeMillis())
             } while (!controller.unsent.isEmpty)
@@ -172,22 +185,43 @@ class LampRepository @Inject constructor(
     }
 
     private suspend fun sendAll(address: String, controller: Controller, link: LampLink) {
+        var switchedOn = false // Saves a write per step while a slider moves.
         while (!controller.unsent.isEmpty) {
             val change = controller.unsent
             controller.unsent = LampChange()
             val started = clock.markNow()
             try {
-                // Light settings go out before switching on, to avoid a flash of the old ones.
-                if (change.power == false) send(address, link, LampChange(power = false))
-                change.cct?.let { send(address, link, LampChange(cct = it)) }
-                change.brightness?.let { send(address, link, LampChange(brightness = it)) }
-                if (change.power == true) send(address, link, LampChange(power = true))
+                if (change.power == false) {
+                    // Nothing else, since a light setting might wake the lamp again.
+                    send(address, link, LampChange(power = false))
+                    change.brightness?.let { dao.setResume(address, it) }
+                    switchedOn = false
+                } else {
+                    // Light settings go out before switching on, to avoid a flash of the old ones.
+                    change.cct?.let { send(address, link, LampChange(cct = it)) }
+                    val brightness = change.brightness ?: if (change.power == true) resumeBrightness(address) else null
+                    brightness?.let { send(address, link, LampChange(brightness = it)) }
+                    if (change.power == true && !switchedOn) {
+                        send(address, link, LampChange(power = true))
+                        switchedOn = true
+                    }
+                }
             } catch (e: LampException) {
                 controller.unsent = change + controller.unsent // For the session's retry.
                 throw e
             }
             delay(WRITE_INTERVAL - started.elapsedNow())
         }
+    }
+
+    private suspend fun resumeBrightness(address: String): Int? =
+        dao.get(address)?.resume ?: FALLBACK_BRIGHTNESS.takeIf { live.value[address]?.confirmed?.brightness == 0 }
+
+    private fun LampState.resuming(resume: Int?) = when {
+        on -> this
+        resume != null -> copy(brightness = resume)
+        brightness == 0 -> copy(power = false, brightness = FALLBACK_BRIGHTNESS)
+        else -> this
     }
 
     private suspend fun send(address: String, link: LampLink, one: LampChange) {
@@ -212,6 +246,8 @@ class LampRepository @Inject constructor(
 
     private companion object {
         val WRITE_INTERVAL = 100.milliseconds
+        /** For switching on a lamp that another app left at 0 %. */
+        const val FALLBACK_BRIGHTNESS = 50
         val BLINK_INTERVAL = 400.milliseconds
     }
 }

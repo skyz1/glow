@@ -12,9 +12,10 @@
     <application
         android:name=".GlowApp"
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        android:theme="@style/Theme.Glow">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -24,5 +25,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".RoomActivity" android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".AddLampActivity"
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".SetUpLampActivity"
+            android:parentActivityName=".AddLampActivity"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ProtocolTestActivity"
+            android:parentActivityName=".RoomActivity"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

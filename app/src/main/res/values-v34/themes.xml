@@ -1,0 +1,8 @@
+<resources>
+    <!-- The colour of every page, so that a page sliding in is never blank in another colour. -->
+    <style name="Theme.Glow" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@android:color/system_surface_container_light</item>
+    </style>
+</resources>

@@ -38,11 +38,14 @@ abstract class AppModule {
 
         @Provides
         @Singleton
-        fun lampDao(@ApplicationContext context: Context): LampDao =
-            Room.databaseBuilder<LampDatabase>(context, "glow.db")
-                .setDriver(AndroidSQLiteDriver())
-                .build()
-                .lamps()
+        fun database(@ApplicationContext context: Context): LampDatabase =
+            Room.databaseBuilder<LampDatabase>(context, "glow.db").setDriver(AndroidSQLiteDriver()).build()
+
+        @Provides
+        fun lampDao(database: LampDatabase): LampDao = database.lamps()
+
+        @Provides
+        fun sceneDao(database: LampDatabase): SceneDao = database.scenes()
 
         @Provides
         @Singleton

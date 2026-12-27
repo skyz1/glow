@@ -22,8 +22,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -34,10 +32,8 @@ data class Found(val address: String, val name: String?, val rssi: Int, val like
 @HiltViewModel
 class DebugViewModel @Inject constructor(
     app: Application,
-    private val repository: LampRepository,
     private val transport: LampTransport,
 ) : AndroidViewModel(app) {
-    val lamps = repository.lamps.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
     private val timeFormat = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
@@ -92,14 +88,6 @@ class DebugViewModel @Inject constructor(
             log("Likely lamp ${label(name, advert.address)}, advertises ${advert.services.map { it.short() }}")
         }
         found[advert.address] = Found(advert.address, name, advert.rssi, likely)
-    }
-
-    fun remove(lamp: Lamp) {
-        viewModelScope.launch { repository.remove(lamp.address) }
-    }
-
-    fun change(lamp: Lamp, change: LampChange) {
-        repository.set(lamp.address, change)
     }
 
     /** The log gets pasted elsewhere, so only the last two address bytes go in. */
