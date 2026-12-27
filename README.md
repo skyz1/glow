@@ -5,6 +5,12 @@ analytics; the app does not request the internet permission.
 
 **Status: Phase 5, control without opening the app.** Checked with one real lamp; the second is untested.
 
+## Download
+
+Get the APK from the [latest release](https://github.com/skyz1/glow/releases/latest) and open it on a phone
+with Android 12+. A build installed with `installDebug` has another signature and must be uninstalled first,
+which deletes its saved lamps and scenes.
+
 ## Setup
 
 Needs Android 12+ on the phone, JDK 17+ and Android SDK 37.2 (Gradle downloads it if the licences are accepted).
@@ -13,6 +19,18 @@ Needs Android 12+ on the phone, JDK 17+ and Android SDK 37.2 (Gradle downloads i
 ./gradlew installDebug        # build and install on the connected phone
 ./gradlew testDebugUnitTest   # unit tests
 ```
+
+## Releasing
+
+Push a version tag on `main`. GitHub Actions tests, builds and signs the app, then publishes the release with
+its APK. The version comes from the tag.
+
+```sh
+git tag v1.2.3 && git push origin v1.2.3
+```
+
+The signing key is in the repository secrets `RELEASE_KEYSTORE_BASE64` and `RELEASE_KEYSTORE_PASSWORD`. Keep a
+backup: without it, installed apps cannot be updated.
 
 ## Using it
 
