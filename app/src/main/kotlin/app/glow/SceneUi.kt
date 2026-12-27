@@ -142,9 +142,9 @@ fun SceneDialog(
                     FilterChip(edited.room == null, { edited = edited.copy(room = null) }, { Text("Whole home") })
                 }
                 Text("Brightness: ${edited.brightness} %")
-                BrightnessSlider(edited.brightness, 1..100) { edited = edited.copy(brightness = it) }
+                BrightnessSlider(edited.brightness, 1..100, SliderSize.MEDIUM) { edited = edited.copy(brightness = it) }
                 Text("Colour temperature: ${edited.cct} K")
-                WarmthSlider(edited.cct) { edited = edited.copy(cct = LampProtocol.snapCct(it)) }
+                WarmthSlider(edited.cct, SliderSize.MEDIUM) { edited = edited.copy(cct = LampProtocol.snapCct(it)) }
                 if (scene.id != 0L) {
                     TextButton({
                         onDelete(scene)

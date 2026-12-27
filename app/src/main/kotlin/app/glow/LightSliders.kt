@@ -26,31 +26,44 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
+/** Two of Material's slider sizes. */
+enum class SliderSize(val track: Dp, val corner: Dp, val thumb: Dp) {
+    MEDIUM(40.dp, 12.dp, 52.dp),
+    EXTRA_LARGE(96.dp, 28.dp, 108.dp),
+}
+
 @Composable
-fun BrightnessSlider(value: Int, range: IntRange = 0..100, onFinished: () -> Unit = {}, onChange: (Int) -> Unit) {
+fun BrightnessSlider(
+    value: Int,
+    range: IntRange = 0..100,
+    size: SliderSize = SliderSize.EXTRA_LARGE,
+    onFinished: () -> Unit = {},
+    onChange: (Int) -> Unit,
+) {
     LightSlider(
-        value, range, hapticStep = 10, "Brightness", if (value > 0) "$value %" else "Off, 0 %", onChange, onFinished,
+        value, range, hapticStep = 10, "Brightness", if (value > 0) "$value %" else "Off, 0 %", size, onChange, onFinished,
     ) {
         SliderDefaults.Track(
-            it, trackCornerSize = 28.dp, modifier = Modifier.height(96.dp), drawStopIndicator = null,
+            it, trackCornerSize = size.corner, modifier = Modifier.height(size.track), drawStopIndicator = null,
         )
     }
 }
 
 /** The standard track serves as a stencil, so that shape, gap and motion match every other slider. */
 @Composable
-fun WarmthSlider(value: Int, onChange: (Int) -> Unit) = LightSlider(
-    value, LampProtocol.CCT_RANGE, hapticStep = 500, "Colour temperature", "$value kelvin, ${warmth(value)}", onChange,
+fun WarmthSlider(value: Int, size: SliderSize = SliderSize.EXTRA_LARGE, onChange: (Int) -> Unit) = LightSlider(
+    value, LampProtocol.CCT_RANGE, hapticStep = 500, "Colour temperature", "$value kelvin, ${warmth(value)}", size, onChange,
 ) {
     SliderDefaults.Track(
         it,
-        trackCornerSize = 28.dp,
-        modifier = Modifier.height(96.dp)
+        trackCornerSize = size.corner,
+        modifier = Modifier.height(size.track)
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
@@ -69,6 +82,7 @@ private fun LightSlider(
     hapticStep: Int,
     label: String,
     spoken: String,
+    size: SliderSize,
     onChange: (Int) -> Unit,
     onFinished: () -> Unit = {},
     track: @Composable (SliderState) -> Unit,
@@ -94,7 +108,7 @@ private fun LightSlider(
             onFinished()
         },
         interactionSource = interactions,
-        thumb = { SliderDefaults.Thumb(interactions, thumbSize = DpSize(4.dp, 108.dp)) },
+        thumb = { SliderDefaults.Thumb(interactions, thumbSize = DpSize(4.dp, size.thumb)) },
         track = track,
         modifier = Modifier.semantics {
             contentDescription = label
