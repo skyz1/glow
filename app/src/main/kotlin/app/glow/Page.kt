@@ -90,9 +90,14 @@ fun GlowPage(
     }
 }
 
-/** A titled group of controls on one card. */
+/** A titled group of controls, on a card unless they are large enough to stand alone. */
 @Composable
-fun Group(title: String, action: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Column {
+fun Group(
+    title: String,
+    card: Boolean = true,
+    action: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) = Column {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -103,8 +108,12 @@ fun Group(title: String, action: @Composable () -> Unit = {}, content: @Composab
         )
         action()
     }
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceBright) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(12.dp), content = content)
+    if (card) {
+        Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceBright) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(12.dp), content = content)
+        }
+    } else {
+        content()
     }
 }
 

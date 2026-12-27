@@ -70,14 +70,14 @@ fun RoomScreen(room: LampRoom, scenes: List<Scene>, onChange: (LampChange) -> Un
             Button({ onChange(LampChange()) }) { Text("Try again") }
         }
         if (state != null) {
-            Group("Brightness") {
+            Group("Brightness", card = false) {
                 var beforeDrag by remember { mutableStateOf<Int?>(null) }
                 BrightnessSlider(state.level, onFinished = { beforeDrag = null }) {
                     val before = beforeDrag ?: state.brightness.also { level -> beforeDrag = level }
                     onChange(if (it == 0) LampChange(power = false, brightness = before) else LampChange(brightness = it))
                 }
             }
-            Group("Colour temperature") { WarmthSlider(state.cct) { onChange(LampChange(cct = it)) } }
+            Group("Colour temperature", card = false) { WarmthSlider(state.cct) { onChange(LampChange(cct = it)) } }
         }
         Group(
             "Scenes",
