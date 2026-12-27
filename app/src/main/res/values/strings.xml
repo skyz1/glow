@@ -11,4 +11,13 @@
     <string name="widget_home_description">Every room at a glance, and all off</string>
     <string name="widget_scenes">Scenes</string>
     <string name="widget_scenes_description">Your scenes, one tap each</string>
+    <string name="preview_room">Living room</string>
+    <string name="preview_room_2">Bedroom</string>
+    <string name="preview_status">On · 60 % · warm</string>
+    <string name="preview_percent">60 %</string>
+    <string name="preview_all_off">All off</string>
+    <string name="preview_relax">Relax</string>
+    <string name="preview_focus">Focus</string>
+    <string name="preview_night">Night</string>
+    <string name="preview_reading">Reading</string>
 </resources>

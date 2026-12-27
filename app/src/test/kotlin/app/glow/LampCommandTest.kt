@@ -39,11 +39,21 @@ class LampCommandTest {
             LampCommand.Set("AA:01", LampChange()),
             LampCommand.Set("AA:01", LampChange(power = false, cct = 4000)),
             LampCommand.Set(null, LampChange(brightness = 50)),
+            LampCommand.Slide("AA:01", warmth = true),
             LampCommand.Apply(null, 3),
         ).forEach { assertEquals(it, LampCommand.decode(it.encode())) }
         listOf(null, "", "android.intent.action.MAIN", "dim|AA:01|x", "toggle").forEach {
             assertNull(LampCommand.decode(it))
         }
+    }
+
+    @Test fun sliderValueBecomesAChange() {
+        val brightness = LampCommand.Slide("AA:01", warmth = false)
+        assertEquals(LampCommand.Set("AA:01", LampChange(brightness = 42)), brightness.withValue(" 42"))
+        assertEquals(LampCommand.Set("AA:01", LampChange(brightness = 42)), brightness.withValue("41.7"))
+        val warmth = LampCommand.Slide("AA:01", warmth = true)
+        assertEquals(LampCommand.Set("AA:01", LampChange(power = true, cct = 3400)), warmth.withValue("3400"))
+        listOf(null, "", "x").forEach { assertNull(brightness.withValue(it)) }
     }
 
     @Test fun togglesOneRoomOnly() = test {

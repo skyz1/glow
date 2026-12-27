@@ -32,8 +32,9 @@ reads every lamp again when it opens, since another phone may have changed it.
 
 Add these under **Widgets and tiles** in a room's menu:
 
-- **Widgets:** one room (switch, a brightness bar to tap, warm to cool; hold it to choose another room), all
-  rooms, and scenes. They take on the colour of the light. Android allows no draggable sliders here.
+- **Widgets:** one room (switch, brightness, warm to cool; hold it to choose another room), all
+  rooms, and scenes. They take on the colour of the light. From Android 17 on, the
+  room widget has sliders to drag; the lamp follows on release. Before that, and with TalkBack, buttons.
 - **Quick Settings:** a tile per room (up to four) and one for all lamps. Hold a room's tile to open it.
 - **Device controls:** brightness and colour temperature of each room, both draggable.
 - **App shortcuts:** hold the Glow icon for whole-home scenes.
@@ -61,7 +62,10 @@ which Android shows a notification. Nothing runs or polls in between.
 near. Here every action begins with a tap, which already allows the service, and each lamp would need an
 extra system dialog.
 
-*Not included:* the optional RemoteCompose widget, whose library is still in alpha.
+**Sliders in the room widget.** Classic widgets only know taps, so `InteractiveRoomWidget` is a single
+RemoteCompose document, which Android itself plays in the launcher. The library is an alpha
+(1.0.0-alpha26). Android refuses such documents inside other widgets, so it cannot be mixed with Glance.
+`WidgetTest` plays it in Android 17's own code and saves pictures to `app/build/widgets`.
 
 **"No power" is a guess.** Over Bluetooth, a lamp without mains power, out of range or in use by
 another phone looks the same: silent. Glow suggests missing power only if the signal was strong

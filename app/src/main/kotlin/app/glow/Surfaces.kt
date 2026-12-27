@@ -32,7 +32,7 @@ class Surfaces @Inject constructor(
         scope.launch {
             repository.lamps.collectLatest {
                 delay(50) // Skips the values in between while a slider moves.
-                RoomWidget().updateAll(context)
+                updateRoomWidgets(context)
                 HomeWidget().updateAll(context)
             }
         }

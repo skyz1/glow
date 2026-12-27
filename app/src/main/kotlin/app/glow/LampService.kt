@@ -33,7 +33,7 @@ class LampService : Service() {
         running++
         scope.launch {
             try {
-                LampCommand.decode(intent?.action)?.let { command ->
+                command(intent)?.let { command ->
                     val time = measureTime { commands.run(command) }
                     Log.d("Glow", "Tap outside the app confirmed or failed after ${time.inWholeMilliseconds} ms")
                 }
@@ -43,6 +43,11 @@ class LampService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun command(intent: Intent?): LampCommand? {
+        val command = LampCommand.decode(intent?.action)
+        return if (command is LampCommand.Slide) command.withValue(intent?.getStringExtra(EXTRA_SLIDER_VALUE)) else command
     }
 
     private fun goForeground() {

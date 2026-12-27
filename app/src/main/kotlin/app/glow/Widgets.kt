@@ -1,7 +1,9 @@
 package app.glow
 
+import android.annotation.SuppressLint
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -14,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
@@ -37,6 +40,7 @@ import androidx.glance.appwidget.components.Scaffold
 import androidx.glance.appwidget.components.SquareIconButton
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
 import androidx.glance.currentState
@@ -79,7 +83,7 @@ private fun Context.glow() = EntryPointAccessors.fromApplication(this, WidgetEnt
 
 private val LAMP = stringPreferencesKey("lamp")
 
-/** One room, chosen when the widget is added or reconfigured; otherwise the first. */
+/** One room, chosen when the widget is added or reconfigured; otherwise the first. See [updateRoomWidget]. */
 class RoomWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(DpSize(110.dp, 56.dp), DpSize(180.dp, 110.dp), DpSize(180.dp, 180.dp), DpSize(250.dp, 110.dp), DpSize(250.dp, 180.dp)))
 
@@ -246,7 +250,7 @@ private class StepsScope {
     fun text(text: String, description: String, command: LampCommand) = steps.add(Step(text, description, command))
 }
 
-/** Stands in for a slider, which widgets cannot have: tap where the brightness should be. */
+/** Stands in for a slider where widgets cannot be dragged: tap where the brightness should be. */
 @Composable
 private fun BrightnessBar(room: LampRoom, look: Look, segments: Int) {
     val lamp = room.lamps.first().address
@@ -304,8 +308,54 @@ private fun Steps(look: Look, build: StepsScope.() -> Unit) {
 private fun tap(command: LampCommand): Action =
     actionStartService(LampService.intent(LocalContext.current, command), isForegroundService = true)
 
+/** Shows the version with sliders where possible, else the Glance one. */
+@SuppressLint("NewApi") // canDragWidgets() checks it.
+private suspend fun updateRoomWidget(context: Context, widget: Int) {
+    val id = GlanceAppWidgetManager(context).getGlanceIdBy(widget)
+    if (context.canDragWidgets()) {
+        val chosen = RoomWidget().getAppWidgetState<Preferences>(context, id)[LAMP]
+        val rooms = context.glow().repository().lamps.first().toRooms()
+        val room = if (chosen == null) rooms.firstOrNull() else rooms.find { it.has(chosen) }
+        if (room != null) {
+            val manager = AppWidgetManager.getInstance(context)
+            val (width, height) = manager.portraitSize(widget)
+            return manager.updateAppWidget(widget, InteractiveRoomWidget(context, room, width, height).build())
+        }
+    }
+    RoomWidget().update(context, id)
+}
+
+suspend fun updateRoomWidgets(context: Context) =
+    AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, RoomWidgetReceiver::class.java))
+        .forEach { updateRoomWidget(context, it) }
+
+@AndroidEntryPoint
 class RoomWidgetReceiver : GlanceAppWidgetReceiver() {
+    @Inject lateinit var scope: CoroutineScope
     override val glanceAppWidget = RoomWidget()
+
+    override fun onUpdate(context: Context, manager: AppWidgetManager, widgets: IntArray) {
+        if (context.canDragWidgets()) draw(context, widgets) else super.onUpdate(context, manager, widgets)
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, widget: Int, options: Bundle) {
+        if (context.canDragWidgets()) {
+            draw(context, intArrayOf(widget))
+        } else {
+            super.onAppWidgetOptionsChanged(context, manager, widget, options)
+        }
+    }
+
+    private fun draw(context: Context, widgets: IntArray) {
+        val pending = goAsync()
+        scope.launch {
+            try {
+                widgets.forEach { updateRoomWidget(context, it) }
+            } finally {
+                pending?.finish()
+            }
+        }
+    }
 }
 
 class HomeWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -319,7 +369,7 @@ class ScenesWidgetReceiver : GlanceAppWidgetReceiver() {
 private suspend fun chooseRoom(context: Context, widget: Int, lamp: String) {
     val id = GlanceAppWidgetManager(context).getGlanceIdBy(widget)
     updateAppWidgetState(context, id) { it[LAMP] = lamp }
-    RoomWidget().update(context, id)
+    updateRoomWidget(context, widget)
 }
 
 private fun Intent.widgetId() = getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
