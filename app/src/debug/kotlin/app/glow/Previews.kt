@@ -37,7 +37,7 @@ private fun LampRepository.change(room: LampRoom, change: LampChange) = room.lam
 private fun HomePreview() = FakeHome { repository, rooms ->
     HomeScreen(
         rooms, STARTER_SCENES, repository::change,
-        onChangeAll = { change -> rooms.forEach { repository.change(it, change) } }, onOpen = {}, onAdd = {}, onSurfaces = {},
+        onChangeAll = { change -> rooms.forEach { repository.change(it, change) } }, onOpen = {}, onAdd = {},
         onSaveScene = {}, onDeleteScene = {},
     )
 }
@@ -54,6 +54,7 @@ private fun RoomPreview() = FakeHome { repository, rooms ->
         override suspend fun pin(lamp: Lamp) = LampProtocol.DEFAULT_PIN
         override fun saveLamp(lamp: Lamp, name: String, room: String, pin: String) = Unit
         override fun removeLamp(lamp: Lamp) = Unit
+        override fun openSurfaces() = Unit
         override fun openProtocolTest() = Unit
     })
 }

@@ -30,10 +30,10 @@ reads every lamp again when it opens, since another phone may have changed it.
 
 ## Without opening the app
 
-Add these under **Widgets and tiles** on Home:
+Add these under **Widgets and tiles** in a room's menu:
 
-- **Widgets:** one room (switch, brightness steps, warm to cool; hold it to choose another room), all
-  rooms, and scenes.
+- **Widgets:** one room (switch, a brightness bar to tap, warm to cool; hold it to choose another room), all
+  rooms, and scenes. They take on the colour of the light. Android allows no draggable sliders here.
 - **Quick Settings:** a tile per room (up to four) and one for all lamps. Hold a room's tile to open it.
 - **Device controls:** brightness and colour temperature of each room, both draggable.
 - **App shortcuts:** hold the Glow icon for whole-home scenes.

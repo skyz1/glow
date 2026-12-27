@@ -63,7 +63,7 @@ class Surfaces @Inject constructor(
         manager.dynamicShortcuts = scenes.take(minOf(4, manager.maxShortcutCountPerActivity)).map { scene ->
             ShortcutInfo.Builder(context, "scene-${scene.id}")
                 .setShortLabel(scene.name)
-                .setIcon(Icon.createWithResource(context, R.drawable.ic_light))
+                .setIcon(Icon.createWithResource(context, R.mipmap.ic_shortcut))
                 .setIntent(
                     Intent(context, SceneShortcutActivity::class.java)
                         .setAction(LampCommand.Apply(null, scene.id).encode()),

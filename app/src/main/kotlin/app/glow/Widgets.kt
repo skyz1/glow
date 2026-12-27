@@ -57,6 +57,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.AndroidEntryPoint
@@ -80,7 +81,7 @@ private val LAMP = stringPreferencesKey("lamp")
 
 /** One room, chosen when the widget is added or reconfigured; otherwise the first. */
 class RoomWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(setOf(DpSize(110.dp, 56.dp), DpSize(180.dp, 110.dp), DpSize(180.dp, 180.dp)))
+    override val sizeMode = SizeMode.Responsive(setOf(DpSize(110.dp, 56.dp), DpSize(180.dp, 110.dp), DpSize(180.dp, 180.dp), DpSize(250.dp, 110.dp), DpSize(250.dp, 180.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val lampsNow = context.glow().repository().lamps
@@ -90,35 +91,30 @@ class RoomWidget : GlanceAppWidget() {
             val rooms = lamps.toRooms()
             val chosen = currentState(LAMP)
             GlanceTheme {
-                Frame {
-                    val room = if (chosen == null) rooms.firstOrNull() else rooms.find { it.has(chosen) }
-                    if (room == null) NoLamps() else RoomContent(room)
+                val room = if (chosen == null) rooms.firstOrNull() else rooms.find { it.has(chosen) }
+                if (room == null) {
+                    Frame { NoLamps() }
+                } else {
+                    val look = room.look()
+                    Frame(look.background) { RoomContent(room, look) }
                 }
             }
         }
     }
 
     @Composable
-    private fun RoomContent(room: LampRoom) {
+    private fun RoomContent(room: LampRoom, look: Look) {
         val size = LocalSize.current
         val lamp = room.lamps.first().address
         Column(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            RoomRow(room)
+            RoomRow(room, look)
             if (size.height >= 110.dp) {
                 Spacer(GlanceModifier.height(8.dp))
-                Steps {
-                    icon(R.drawable.ic_remove, "Dim ${room.name}", LampCommand.Dim(lamp, -10))
-                    if (size.height >= 180.dp) {
-                        listOf(25, 50, 100).forEach { text("$it", "${room.name} $it percent", LampCommand.Set(lamp, LampChange(brightness = it))) }
-                    } else {
-                        text(room.state?.let { "${it.level} %" } ?: "–", "Refresh ${room.name}", LampCommand.Set(lamp, LampChange()))
-                    }
-                    icon(R.drawable.ic_add, "Brighten ${room.name}", LampCommand.Dim(lamp, 10))
-                }
+                BrightnessBar(room, look, if (size.width >= 250.dp) 10 else 5)
             }
             if (size.height >= 180.dp) {
                 Spacer(GlanceModifier.height(8.dp))
-                Steps {
+                Steps(look) {
                     listOf("Warm" to 2700, "Neutral" to 4000, "Cool" to 6500).forEach { (name, cct) ->
                         text(name, "${room.name} $name", LampCommand.Set(lamp, LampChange(power = true, cct = cct)))
                     }
@@ -142,9 +138,13 @@ class HomeWidget : GlanceAppWidget() {
                 Frame {
                     if (rooms.isEmpty()) return@Frame NoLamps()
                     Column(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                        val fitting = ((LocalSize.current.height - 80.dp) / 60.dp).toInt().coerceIn(1, 4)
+                        val fitting = ((LocalSize.current.height - 80.dp) / 68.dp).toInt().coerceIn(1, 4)
                         rooms.take(fitting).forEach {
-                            RoomRow(it)
+                            val look = it.look()
+                            Box(
+                                GlanceModifier.fillMaxWidth().background(look.background).cornerRadius(20.dp)
+                                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            ) { RoomRow(it, look) }
                             Spacer(GlanceModifier.height(8.dp))
                         }
                         FilledButton(
@@ -175,7 +175,7 @@ class ScenesWidget : GlanceAppWidget() {
                     Column(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                         scenes.offeredIn(null).take(columns * rows).chunked(columns).forEachIndexed { index, row ->
                             if (index > 0) Spacer(GlanceModifier.height(8.dp))
-                            Steps { row.forEach { text(it.name, "Scene ${it.name}", LampCommand.Apply(null, it.id)) } }
+                            Steps(plain()) { row.forEach { text(it.name, "Scene ${it.name}", LampCommand.Apply(null, it.id)) } }
                         }
                     }
                 }
@@ -184,9 +184,25 @@ class ScenesWidget : GlanceAppWidget() {
     }
 }
 
+/** Colours of a widget or card. [content] is readable on [background]; [control] is the fill of buttons. */
+private class Look(val background: ColorProvider, val content: ColorProvider, val control: ColorProvider)
+
+/** Tinted by the light, like the cards in the app. */
 @Composable
-private fun Frame(content: @Composable () -> Unit) =
-    Scaffold(GlanceModifier.appWidgetBackground(), horizontalPadding = 12.dp) {
+private fun LampRoom.look(): Look {
+    val background = tint(GlanceTheme.colors.secondaryContainer.getColor(LocalContext.current))
+    val content = contentOn(background)
+    return Look(ColorProvider(background), ColorProvider(content), ColorProvider(content.copy(alpha = 0.15f)))
+}
+
+@Composable
+private fun plain() = GlanceTheme.colors.run { Look(widgetBackground, onSecondaryContainer, secondaryContainer) }
+
+@Composable
+private fun Frame(
+    background: ColorProvider = GlanceTheme.colors.widgetBackground,
+    content: @Composable () -> Unit,
+) = Scaffold(GlanceModifier.appWidgetBackground(), backgroundColor = background, horizontalPadding = 12.dp) {
         Box(GlanceModifier.fillMaxSize().padding(vertical = 8.dp)) { content() }
     }
 
@@ -201,19 +217,15 @@ private fun NoLamps() {
 
 /** Name and honest state, opening the room, next to its switch. */
 @Composable
-private fun RoomRow(room: LampRoom) {
+private fun RoomRow(room: LampRoom, look: Look) {
     val context = LocalContext.current
-    val colors = GlanceTheme.colors
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(
             GlanceModifier.defaultWeight()
                 .clickable(actionStartActivity(RoomActivity.intent(context, room.name).setAction(room.name))),
         ) {
-            Text(room.name, style = TextStyle(colors.onSurface, 16.sp, FontWeight.Medium), maxLines = 1)
-            Text(
-                room.shortStatus(), maxLines = 2,
-                style = TextStyle(if (room.error != null) colors.error else colors.onSurfaceVariant, 12.sp),
-            )
+            Text(room.name, style = TextStyle(look.content, 16.sp, FontWeight.Medium), maxLines = 1)
+            Text(room.shortStatus(), maxLines = 2, style = TextStyle(look.content, 12.sp))
         }
         Spacer(GlanceModifier.width(8.dp))
         SquareIconButton(
@@ -221,44 +233,68 @@ private fun RoomRow(room: LampRoom) {
             if (room.on) "Turn off ${room.name}" else "Turn on ${room.name}",
             tap(LampCommand.Toggle(room.lamps.first().address)),
             GlanceModifier.size(52.dp),
-            backgroundColor = if (room.on) colors.primary else colors.secondaryContainer,
-            contentColor = if (room.on) colors.onPrimary else colors.onSecondaryContainer,
+            backgroundColor = if (room.on) look.content else look.control,
+            contentColor = if (room.on) look.background else look.content,
         )
     }
 }
 
-private class Step(val text: String?, val icon: Int?, val description: String, val command: LampCommand)
+private class Step(val text: String, val description: String, val command: LampCommand)
 
 private class StepsScope {
     val steps = mutableListOf<Step>()
-    fun text(text: String, description: String, command: LampCommand) = steps.add(Step(text, null, description, command))
-    fun icon(icon: Int, description: String, command: LampCommand) = steps.add(Step(null, icon, description, command))
+    fun text(text: String, description: String, command: LampCommand) = steps.add(Step(text, description, command))
 }
 
-/** Equal segments in a row, since widgets have no sliders to drag. */
+/** Stands in for a slider, which widgets cannot have: tap where the brightness should be. */
 @Composable
-private fun Steps(build: StepsScope.() -> Unit) {
-    val colors = GlanceTheme.colors
+private fun BrightnessBar(room: LampRoom, look: Look, segments: Int) {
+    val lamp = room.lamps.first().address
+    val level = room.state?.level ?: 0
+    Row(GlanceModifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        BarEnd(R.drawable.ic_remove, "Dim ${room.name}", look, LampCommand.Dim(lamp, -10))
+        Row(GlanceModifier.defaultWeight().height(48.dp)) {
+            (1..segments).forEach { index ->
+                val percent = index * 100 / segments
+                val filled = level > (index - 1) * 100 / segments
+                // The gap is padding, because a row holds ten children at most.
+                Box(
+                    GlanceModifier.defaultWeight().height(48.dp).padding(horizontal = 1.dp)
+                        .clickable(tap(LampCommand.Set(lamp, LampChange(brightness = percent))))
+                        .semantics { contentDescription = "${room.name} $percent percent" },
+                ) {
+                    Box(
+                        GlanceModifier.fillMaxSize().cornerRadius(8.dp)
+                            .background(if (filled) look.content else look.control),
+                    ) {}
+                }
+            }
+        }
+        BarEnd(R.drawable.ic_add, "Brighten ${room.name}", look, LampCommand.Dim(lamp, 10))
+    }
+}
+
+@Composable
+private fun BarEnd(icon: Int, description: String, look: Look, command: LampCommand) = Box(
+    GlanceModifier.width(36.dp).height(48.dp).clickable(tap(command)).semantics { contentDescription = description },
+    Alignment.Center,
+) { Image(ImageProvider(icon), null, GlanceModifier.size(24.dp), colorFilter = ColorFilter.tint(look.content)) }
+
+/** Equal segments in a row. */
+@Composable
+private fun Steps(look: Look, build: StepsScope.() -> Unit) {
     Row(GlanceModifier.fillMaxWidth().height(48.dp)) {
         StepsScope().apply(build).steps.forEachIndexed { index, step ->
             if (index > 0) Spacer(GlanceModifier.width(4.dp))
             Box(
-                GlanceModifier.defaultWeight().height(48.dp).cornerRadius(16.dp).background(colors.secondaryContainer)
+                GlanceModifier.defaultWeight().height(48.dp).cornerRadius(16.dp).background(look.control)
                     .clickable(tap(step.command)).semantics { contentDescription = step.description },
                 Alignment.Center,
             ) {
-                step.text?.let {
-                    Text(
-                        it, maxLines = 1,
-                        style = TextStyle(colors.onSecondaryContainer, 14.sp, FontWeight.Medium, textAlign = TextAlign.Center),
-                    )
-                }
-                step.icon?.let {
-                    Image(
-                        ImageProvider(it), null, GlanceModifier.size(24.dp),
-                        colorFilter = ColorFilter.tint(colors.onSecondaryContainer),
-                    )
-                }
+                Text(
+                    step.text, maxLines = 1,
+                    style = TextStyle(look.content, 14.sp, FontWeight.Medium, textAlign = TextAlign.Center),
+                )
             }
         }
     }

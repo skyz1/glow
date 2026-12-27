@@ -48,6 +48,7 @@ interface RoomActions {
     suspend fun pin(lamp: Lamp): String
     fun saveLamp(lamp: Lamp, name: String, room: String, pin: String)
     fun removeLamp(lamp: Lamp)
+    fun openSurfaces()
     fun openProtocolTest()
 }
 
@@ -135,6 +136,7 @@ private fun RoomMenu(room: LampRoom, onEdit: (Lamp) -> Unit, actions: RoomAction
                 onClick()
             })
             room.lamps.forEach { lamp -> item("Settings for ${lamp.name}") { onEdit(lamp) } }
+            item("Widgets and tiles", actions::openSurfaces)
             item("Protocol test", actions::openProtocolTest)
         }
     }

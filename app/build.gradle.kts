@@ -31,6 +31,9 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.activity:activity-compose:1.13.1")
+    // Up to 1.1, closing a menu with a back swipe crashes the app. Drop these once activity brings 1.2.
+    implementation("androidx.navigationevent:navigationevent:1.2.0")
+    implementation("androidx.navigationevent:navigationevent-compose:1.2.0")
     implementation("androidx.glance:glance-appwidget:1.2.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-jdk9:1.11.0")
     implementation("androidx.datastore:datastore-preferences:1.3.0")

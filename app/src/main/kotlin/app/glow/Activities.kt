@@ -68,7 +68,6 @@ class MainActivity : PageActivity() {
             rooms, scenes, home::change, home::changeAll,
             onOpen = { startActivity(RoomActivity.intent(this, it.name)) },
             onAdd = ::addLamp,
-            onSurfaces = { startActivity(Intent(this, SurfacesActivity::class.java)) },
             onSaveScene = home::saveScene,
             onDeleteScene = home::deleteScene,
         )
@@ -106,6 +105,7 @@ class RoomActivity : PageActivity(), RoomActions {
     override fun deleteScene(scene: Scene) = home.deleteScene(scene)
     override suspend fun pin(lamp: Lamp) = home.pin(lamp)
     override fun removeLamp(lamp: Lamp) = home.removeLamp(lamp)
+    override fun openSurfaces() = startActivity(Intent(this, SurfacesActivity::class.java))
     override fun openProtocolTest() = startActivity(Intent(this, ProtocolTestActivity::class.java))
 
     override fun saveLamp(lamp: Lamp, name: String, room: String, pin: String) {

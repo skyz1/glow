@@ -20,11 +20,9 @@ import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumExtendedFloatingActionButton
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,7 +51,6 @@ fun HomeScreen(
     onChangeAll: (LampChange) -> Unit,
     onOpen: (LampRoom) -> Unit,
     onAdd: () -> Unit,
-    onSurfaces: () -> Unit,
     onSaveScene: (Scene) -> Unit,
     onDeleteScene: (Scene) -> Unit,
 ) {
@@ -92,12 +89,6 @@ fun HomeScreen(
         }
         rooms.forEach { room -> RoomCard(room, { onChange(room, it) }, { onOpen(room) }) }
         Group("Whole home") { SceneButtons(scenes.offeredIn(null), { onChangeAll(it.change) }, { editedScene = it }) }
-        SegmentedListItem(
-            onClick = onSurfaces,
-            shapes = ListItemDefaults.shapes(shape = MaterialTheme.shapes.extraLarge),
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceBright),
-            supportingContent = { Text("Control your lamps without opening Glow") },
-        ) { Text("Widgets and tiles") }
         Spacer(Modifier.height(88.dp)) // So that the buttons never cover the last scene.
     }
     editedScene?.let { scene ->
