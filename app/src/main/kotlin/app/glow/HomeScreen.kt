@@ -5,6 +5,7 @@ package app.glow
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,10 +32,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -69,7 +72,12 @@ fun HomeScreen(
                         onChangeAll(LampChange(power = on))
                     }) {
                         Icon(painterResource(R.drawable.ic_power), null, Modifier.size(28.dp))
-                        Text(if (on) "All on" else "All off", Modifier.padding(start = 12.dp))
+                        Box(Modifier.padding(start = 12.dp)) {
+                            // Both labels take up room, so that the button keeps the width of the wider one.
+                            listOf("All on" to on, "All off" to !on).forEach { (label, shown) ->
+                                Text(label, if (shown) Modifier else Modifier.alpha(0f).clearAndSetSemantics {})
+                            }
+                        }
                     }
                 }
             }
