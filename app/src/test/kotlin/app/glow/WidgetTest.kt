@@ -8,12 +8,14 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Bundle
 import android.os.Looper
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec.EXACTLY
 import android.view.View.MeasureSpec.makeMeasureSpec
 import android.widget.FrameLayout
 import java.io.File
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -51,7 +53,7 @@ class WidgetTest {
     }
 
     private fun widget(name: String, room: LampRoom, width: Int = 300, height: Int = 190) =
-        show(name, width, height) { InteractiveRoomWidget(activity, room, width, height).build().apply(activity, it) }
+        show(name, width, height) { InteractiveRoomWidget(activity, room).build().apply(activity, it) }
 
     private fun picture(view: View, name: String) {
         repeat(3) { // The player settles over a few frames.
@@ -65,14 +67,19 @@ class WidgetTest {
         }
     }
 
-    private fun settle() = shadowOf(Looper.getMainLooper()).idle()
+    /** Lets Android's animations finish. */
+    private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
+
+    private var downAt = 0L
 
     private fun View.touch(action: Int, xDp: Float, yDp: Float) {
-        val event = MotionEvent.obtain(0, 10, action, xDp * density, yDp * density, 0)
+        val now = SystemClock.uptimeMillis()
+        if (action == MotionEvent.ACTION_DOWN) downAt = now
+        val event = MotionEvent.obtain(downAt, now, action, xDp * density, yDp * density, 0)
         dispatchTouchEvent(event)
-        settle()
+        shadowOf(Looper.getMainLooper()).idle() // No time passes, or a tap becomes a long press.
         draw(Canvas(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)))
-        settle()
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     private fun sentCommand(): LampCommand? {
@@ -132,6 +139,20 @@ class WidgetTest {
         widget("room-tall", room(LampState(true, 60, 4600)), 380, 260)
         widget("room-error", room(LampState(true, 40, 2700), LampError.OUT_OF_RANGE), 220, 120)
         widget("room-unknown", room(null), 220, 120)
+    }
+
+    @Test fun hidesSlidersWhenTheLauncherShrinksTheWidgetWithoutAWord() {
+        val view = widget("resize-before", room(LampState(true, 40, 2700)), 300, 190)
+        fun resize(height: Int, name: String) {
+            val (w, h) = (300 * density).toInt() to (height * density).toInt()
+            view.layoutParams = FrameLayout.LayoutParams(w, h)
+            view.measure(makeMeasureSpec(w, EXACTLY), makeMeasureSpec(h, EXACTLY))
+            view.layout(0, 0, w, h)
+            picture(view, name)
+        }
+        resize(125, "resize-one")
+        resize(64, "resize-none")
+        resize(190, "resize-back")
     }
 
     @Test fun previewsAreValidWidgetLayouts() {

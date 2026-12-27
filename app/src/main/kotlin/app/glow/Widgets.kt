@@ -83,9 +83,13 @@ private fun Context.glow() = EntryPointAccessors.fromApplication(this, WidgetEnt
 
 private val LAMP = stringPreferencesKey("lamp")
 
+/** Hands the launcher a layout for each size to pick from, since not all launchers report theirs reliably. */
+private fun sizes(widths: List<Int>, heights: List<Int>) =
+    SizeMode.Responsive(widths.flatMap { width -> heights.map { DpSize(width.dp, it.dp) } }.toSet())
+
 /** One room, chosen when the widget is added or reconfigured; otherwise the first. See [updateRoomWidget]. */
 class RoomWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(setOf(DpSize(110.dp, 56.dp), DpSize(180.dp, 110.dp), DpSize(180.dp, 180.dp), DpSize(250.dp, 110.dp), DpSize(250.dp, 180.dp)))
+    override val sizeMode = sizes(listOf(110, 180, 250), listOf(56, 110, 180))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val lampsNow = context.glow().repository().lamps
@@ -130,7 +134,7 @@ class RoomWidget : GlanceAppWidget() {
 
 /** All rooms, and the switch for everything. */
 class HomeWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Exact
+    override val sizeMode = sizes(listOf(180), listOf(110, 170, 240, 310))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val lampsNow = context.glow().repository().lamps
@@ -164,7 +168,7 @@ class HomeWidget : GlanceAppWidget() {
 
 /** Scenes for the whole home. */
 class ScenesWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Exact
+    override val sizeMode = sizes(listOf(110, 180, 270, 360), listOf(56, 120, 176, 232))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val scenesNow = context.glow().scenes().all
@@ -317,9 +321,7 @@ private suspend fun updateRoomWidget(context: Context, widget: Int) {
         val rooms = context.glow().repository().lamps.first().toRooms()
         val room = if (chosen == null) rooms.firstOrNull() else rooms.find { it.has(chosen) }
         if (room != null) {
-            val manager = AppWidgetManager.getInstance(context)
-            val (width, height) = manager.portraitSize(widget)
-            return manager.updateAppWidget(widget, InteractiveRoomWidget(context, room, width, height).build())
+            return AppWidgetManager.getInstance(context).updateAppWidget(widget, InteractiveRoomWidget(context, room).build())
         }
     }
     RoomWidget().update(context, id)
@@ -339,11 +341,8 @@ class RoomWidgetReceiver : GlanceAppWidgetReceiver() {
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, widget: Int, options: Bundle) {
-        if (context.canDragWidgets()) {
-            draw(context, intArrayOf(widget))
-        } else {
-            super.onAppWidgetOptionsChanged(context, manager, widget, options)
-        }
+        // The interactive version fits itself; Glance would replace it.
+        if (!context.canDragWidgets()) super.onAppWidgetOptionsChanged(context, manager, widget, options)
     }
 
     private fun draw(context: Context, widgets: IntArray) {

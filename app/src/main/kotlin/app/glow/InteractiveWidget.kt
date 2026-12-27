@@ -4,21 +4,20 @@ package app.glow
 
 import android.annotation.SuppressLint
 import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Paint
 import android.graphics.Shader
 import android.os.Build
-import android.text.TextPaint
-import android.text.TextUtils
 import android.view.accessibility.AccessibilityManager
 import android.widget.RemoteViews
 import androidx.annotation.RequiresApi
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.remote.core.operations.Header
+import androidx.compose.remote.core.operations.layout.managers.CollapsiblePriority
 import androidx.compose.remote.core.operations.layout.managers.ColumnLayout
+import androidx.compose.remote.core.operations.layout.managers.RowLayout
 import androidx.compose.remote.creation.Rc
 import androidx.compose.remote.creation.RemoteComposeContextAndroid
 import androidx.compose.remote.creation.RemoteComposeWriter
@@ -40,18 +39,13 @@ fun Context.canDragWidgets() = Build.VERSION.SDK_INT >= 37 &&
 /**
  * The room widget as one interactive RemoteCompose document. It has to be the whole widget, because
  * Android refuses such documents inside other widgets, including Glance ones.
+ *
+ * It fits itself to the space it gets and drops the sliders that have none, because launchers do not
+ * report size changes reliably.
  */
 @RequiresApi(37)
-class InteractiveRoomWidget(private val context: Context, private val room: LampRoom, widthDp: Int, private val heightDp: Int) {
+class InteractiveRoomWidget(private val context: Context, private val room: LampRoom) {
     private val density = context.resources.displayMetrics.density
-    private val width = widthDp * density
-    private val pad = 12.dp
-    private val padY = (if (heightDp >= 130) 12 else if (heightDp >= 76) 8 else 4).dp
-
-    /** As many sliders as fit below the title, each at least 32 dp high and at most 56. */
-    private val spaceLeft = heightDp - 2 * (padY / density).toInt() - TITLE_DP
-    private val sliders = (spaceLeft / (32 + GAP_DP)).coerceIn(0, 2)
-    private val sliderHeight = if (sliders == 0) 0f else (spaceLeft / sliders - GAP_DP).coerceAtMost(56).dp
     private val lamp = room.lamps.first().address
     private val background: Int
     private val content: Int
@@ -69,6 +63,8 @@ class InteractiveRoomWidget(private val context: Context, private val room: Lamp
     }
 
     private val Int.dp get() = this * density
+    private val titleHeight get() = 52.dp
+    private val sliderHeight get() = 48.dp
 
     fun build(): RemoteViews {
         val document = RemoteComposeContextAndroid(
@@ -77,21 +73,17 @@ class InteractiveRoomWidget(private val context: Context, private val room: Lamp
             RemoteComposeWriter.HTag(Header.FEATURE_DISALLOW_INTERCEPT_TOUCH, 1),
         ) {
             root {
-                column(
-                    RecordingModifier().fillMaxSize().background(background).padding(pad, padY, pad, padY),
-                    vertical = ColumnLayout.CENTER,
+                collapsibleColumn(
+                    RecordingModifier().fillMaxSize().background(background).padding(12.dp, 4.dp, 12.dp, 4.dp),
+                    ColumnLayout.START, ColumnLayout.CENTER,
                 ) {
                     title()
                     room.state?.let { state ->
-                        if (sliders >= 1) {
-                            space()
-                            slider(LampCommand.Slide(lamp, warmth = false), state.level, 0..100, " %", null)
-                        }
-                        if (sliders >= 2) {
-                            space()
-                            val colors = WARM_TO_COOL.map { it.toArgb() }.toIntArray()
-                            slider(LampCommand.Slide(lamp, warmth = true), state.cct, LampProtocol.CCT_RANGE, " K", colors)
-                        }
+                        slider(LampCommand.Slide(lamp, warmth = false), state.level, 0..100, " %", null, keep = 2f)
+                        val colors = WARM_TO_COOL.map { it.toArgb() }.toIntArray()
+                        slider(
+                            LampCommand.Slide(lamp, warmth = true), state.cct, LampProtocol.CCT_RANGE, " K", colors, keep = 1f,
+                        )
                     }
                 }
             }
@@ -101,19 +93,23 @@ class InteractiveRoomWidget(private val context: Context, private val room: Lamp
         }
     }
 
-    private fun RemoteComposeContextAndroid.space() = box(RecordingModifier().fillMaxWidth().height(GAP_DP.dp.toInt())) {}
+    /** Of two elements that do not both fit, the one with the higher [priority] stays. */
+    private fun RecordingModifier.keep(priority: Float) = collapsiblePriority(CollapsiblePriority.VERTICAL, priority)
 
-    private fun RemoteComposeContextAndroid.title() = row(RecordingModifier().fillMaxWidth().height(TITLE_DP.dp.toInt())) {
-        val button = TITLE_DP.dp
-        val textWidth = width - 2 * pad - button
+    private fun RemoteComposeContextAndroid.title() = row(
+        RecordingModifier().fillMaxWidth().height(titleHeight.toInt()).keep(3f), vertical = RowLayout.CENTER,
+    ) {
         val open = RoomActivity.stack(context, room.name).getPendingIntent(0, IMMUTABLE)
-        canvas(RecordingModifier().width(textWidth.toInt()).fillMaxHeight().onClick(action(open))) {
-            text(room.name, 17.dp, 17.dp, textWidth - 8.dp)
-            text(room.shortStatus(), 12.dp, 38.dp, textWidth - 8.dp)
+        column(RecordingModifier().horizontalWeight(1f).onClick(action(open)), vertical = ColumnLayout.CENTER) {
+            text(room.name, 17.dp)
+            text(room.shortStatus(), 12.dp)
         }
-        canvas(RecordingModifier().width(button.toInt()).fillMaxHeight().onClick(action(service(LampCommand.Toggle(lamp), IMMUTABLE)))) {
+        canvas(
+            RecordingModifier().width(titleHeight.toInt()).height(titleHeight.toInt())
+                .onClick(action(service(LampCommand.Toggle(lamp), IMMUTABLE))),
+        ) {
             painter.setColor(if (room.on) content else control).commit()
-            drawRoundRect(0f, 0f, button, button, 16.dp, 16.dp)
+            drawRoundRect(0f, 0f, titleHeight, titleHeight, 16.dp, 16.dp)
             // The power symbol: an open circle with a line at the top.
             painter.setColor(if (room.on) background else content).setStyle(Paint.Style.STROKE).setStrokeWidth(2.5f * density)
                 .setStrokeCap(Paint.Cap.ROUND).commit()
@@ -123,26 +119,28 @@ class InteractiveRoomWidget(private val context: Context, private val room: Lamp
         }
     }
 
-    private fun RemoteComposeContextAndroid.text(text: String, size: Float, centerY: Float, maxWidth: Float) {
-        val paint = TextPaint().apply { textSize = size }
-        val fitting = TextUtils.ellipsize(text, paint, maxWidth, TextUtils.TruncateAt.END).toString()
-        painter.setColor(content).setTextSize(size).commit()
-        drawTextAnchored(fitting, 0f, centerY, -1f, 0f, 0)
-    }
+    private fun RemoteComposeContextAndroid.text(text: String, size: Float) = textComponent(
+        RecordingModifier().padding(0f, 0f, 8.dp, 0f), addText(text), content, size,
+        /* fontStyle = */ 0, /* fontWeight = */ 400f, /* fontFamily = */ null, Rc.Text.ALIGN_START,
+        Rc.Text.OVERFLOW_ELLIPSIS, /* maxLines = */ 1,
+    ) {}
 
     /**
      * The value moves with the finger from wherever it starts, as in Android's device controls. The
      * library can also jump to the finger, but then adds momentum, which might end at full brightness.
      */
     private fun RemoteComposeContextAndroid.slider(
-        command: LampCommand, value: Int, range: IntRange, unit: String, gradient: IntArray?,
+        command: LampCommand, value: Int, range: IntRange, unit: String, gradient: IntArray?, keep: Float,
     ) {
         // Reserved first, because the action is written before the value it sends.
         val released = writer.nextId()
         // Mutable, because Android adds the value. The empty onTouchDown makes Android report the release.
         val action = action(service(command, PendingIntent.FLAG_MUTABLE), released)
-        canvas(RecordingModifier().fillMaxWidth().height(sliderHeight.toInt()).onTouchDown().onTouchUp(action)) {
-            val track = width - 2 * pad
+        canvas(
+            RecordingModifier().fillMaxWidth().keep(keep).padding(0f, 8.dp, 0f, 0f).height(sliderHeight.toInt())
+                .onTouchDown().onTouchUp(action),
+        ) {
+            val track = addComponentWidthValue()
             val height = sliderHeight
             val corner = 16.dp
             val first = range.first.toFloat()
@@ -174,7 +172,7 @@ class InteractiveRoomWidget(private val context: Context, private val room: Lamp
                 label(label, android.graphics.Color.BLACK, track)
                 val thumb = 6.dp
                 val left = floatExpression(
-                    end, track, Rc.FloatExpression.DIV, track - thumb, Rc.FloatExpression.MUL,
+                    end, track, Rc.FloatExpression.DIV, track, thumb, Rc.FloatExpression.SUB, Rc.FloatExpression.MUL,
                 )
                 painter.setColor(android.graphics.Color.BLACK).commit()
                 drawRoundRect(left, 0f, floatExpression(left, thumb, Rc.FloatExpression.ADD), height, thumb / 2, thumb / 2)
@@ -184,7 +182,7 @@ class InteractiveRoomWidget(private val context: Context, private val room: Lamp
 
     private fun RemoteComposeContextAndroid.label(text: Int, color: Int, track: Float) {
         painter.setColor(color).setTextSize(14.dp).commit()
-        drawTextAnchored(text, track / 2, sliderHeight / 2, 0f, 0f, 0)
+        drawTextAnchored(text, floatExpression(track, 2f, Rc.FloatExpression.DIV), sliderHeight / 2, 0f, 0f, 0)
     }
 
     /** Actions carry a number, under which the widget registers the intent to send. */
@@ -198,13 +196,6 @@ class InteractiveRoomWidget(private val context: Context, private val room: Lamp
     )
 
     private companion object {
-        const val TITLE_DP = 52
-        const val GAP_DP = 8
         const val IMMUTABLE = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     }
-}
-
-/** The size Android reports for a widget in portrait, in dp. */
-fun AppWidgetManager.portraitSize(widget: Int) = getAppWidgetOptions(widget).let {
-    it.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 180) to it.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110)
 }
