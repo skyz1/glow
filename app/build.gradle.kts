@@ -5,6 +5,10 @@ plugins {
     id("com.google.dagger.hilt.android")
 }
 
+// Set by the release workflow from the tag, e.g. "1.2.3". Parts after the first stay below 100.
+val releaseVersion = providers.environmentVariable("RELEASE_VERSION").orNull
+val releaseKeystore = providers.environmentVariable("RELEASE_KEYSTORE").orNull
+
 android {
     namespace = "app.glow"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -13,8 +17,17 @@ android {
         applicationId = "app.glow"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = releaseVersion?.split(".")?.fold(0) { code, part -> code * 100 + part.toInt() } ?: 1
+        versionName = releaseVersion ?: "dev"
+    }
+    // Without the keystore, release builds stay unsigned.
+    if (releaseKeystore != null) {
+        buildTypes.getByName("release").signingConfig = signingConfigs.create("release") {
+            storeFile = file(releaseKeystore)
+            storePassword = providers.environmentVariable("RELEASE_KEYSTORE_PASSWORD").get()
+            keyAlias = "glow"
+            keyPassword = storePassword
+        }
     }
     buildFeatures { compose = true }
     testOptions.unitTests.isIncludeAndroidResources = true
