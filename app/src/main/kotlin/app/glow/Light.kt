@@ -63,6 +63,20 @@ fun LampRoom.status(): String {
     }
 }
 
+/** For small places: one line that never passes off an old state as current. */
+fun LampRoom.shortStatus(): String {
+    val problem = error
+    return if (pending) "Updating…" else if (problem != null) "${problem.shortText()} · ${status()}" else status()
+}
+
+fun LampError.shortText() = when (this) {
+    LampError.BLUETOOTH_OFF -> "Bluetooth is off"
+    LampError.PERMISSION_DENIED -> "Permission missing"
+    LampError.WRONG_PIN -> "Wrong PIN"
+    LampError.REFUSED, LampError.NOT_A_LAMP -> "Refused"
+    LampError.OUT_OF_RANGE, LampError.NO_POWER, LampError.DROPPED_BY_LAMP, LampError.CONNECTION_FAILED -> "Unreachable"
+}
+
 /** Not DateUtils, which answers in the phone's language while the app speaks English. */
 fun LampRoom.confirmedText(now: Long = System.currentTimeMillis()): String? = confirmedAt?.let { at ->
     val minutes = (now - at) / 60_000

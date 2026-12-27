@@ -1,6 +1,7 @@
 package app.glow
 
 import android.app.Activity
+import android.app.TaskStackBuilder
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -104,6 +105,7 @@ class RoomActivity : PageActivity(), RoomActions {
     override fun deleteScene(scene: Scene) = home.deleteScene(scene)
     override suspend fun pin(lamp: Lamp) = home.pin(lamp)
     override fun removeLamp(lamp: Lamp) = home.removeLamp(lamp)
+    override fun openSurfaces() = startActivity(Intent(this, SurfacesActivity::class.java))
     override fun openProtocolTest() = startActivity(Intent(this, ProtocolTestActivity::class.java))
 
     override fun saveLamp(lamp: Lamp, name: String, room: String, pin: String) {
@@ -115,6 +117,10 @@ class RoomActivity : PageActivity(), RoomActions {
         private const val ROOM = "room"
         fun intent(context: Context, room: String): Intent =
             Intent(context, RoomActivity::class.java).putExtra(ROOM, room)
+
+        /** For opening from outside the app: back leads to Home. */
+        fun stack(context: Context, room: String): TaskStackBuilder =
+            TaskStackBuilder.create(context).addNextIntentWithParentStack(intent(context, room).setAction(room))
     }
 }
 
@@ -129,7 +135,7 @@ class AddLampActivity : PageActivity() {
     @Composable
     override fun Page() {
         if (added) {
-            LampAddedScreen(onDone = ::finish) {
+            LampAddedScreen(onDone = ::finish, onSurfaces = { startActivity(Intent(this, SurfacesActivity::class.java)) }) {
                 onboarding.restart()
                 added = false
             }

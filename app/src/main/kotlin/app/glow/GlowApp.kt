@@ -14,6 +14,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.HiltAndroidApp
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
@@ -21,7 +22,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 @HiltAndroidApp
-class GlowApp : Application()
+class GlowApp : Application() {
+    @Inject lateinit var surfaces: Surfaces
+
+    override fun onCreate() {
+        super.onCreate()
+        surfaces.keepUpToDate()
+    }
+}
 
 private val Context.dataStore by preferencesDataStore("settings")
 

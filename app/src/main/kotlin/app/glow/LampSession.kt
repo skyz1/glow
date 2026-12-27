@@ -45,6 +45,11 @@ class LampSession(
         }
     }
 
+    /** Returns once an idle connection has been given up. */
+    suspend fun awaitIdleDisconnect() {
+        idle?.join()
+    }
+
     suspend fun close() = mutex.withLock { drop() }
 
     private suspend fun <T> retrying(block: suspend (LampLink) -> T): T {

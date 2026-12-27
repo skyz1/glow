@@ -54,6 +54,7 @@ private fun RoomPreview() = FakeHome { repository, rooms ->
         override suspend fun pin(lamp: Lamp) = LampProtocol.DEFAULT_PIN
         override fun saveLamp(lamp: Lamp, name: String, room: String, pin: String) = Unit
         override fun removeLamp(lamp: Lamp) = Unit
+        override fun openSurfaces() = Unit
         override fun openProtocolTest() = Unit
     })
 }

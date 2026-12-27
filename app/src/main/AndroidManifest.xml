@@ -7,6 +7,8 @@
         android:name="android.permission.BLUETOOTH_SCAN"
         android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <!-- No INTERNET permission: the app is local only. -->
 
     <application
@@ -38,5 +40,133 @@
             android:name=".ProtocolTestActivity"
             android:parentActivityName=".RoomActivity"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".SurfacesActivity" android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".RoomWidgetConfigActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".TileSettingsActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".SceneShortcutActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <service
+            android:name=".LampService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice|shortService" />
+
+        <service
+            android:name=".LampControlsService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_CONTROLS">
+            <intent-filter>
+                <action android:name="android.service.controls.ControlsProviderService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".HomeTile"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@drawable/ic_power"
+            android:label="@string/tile_home"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <service
+            android:name=".RoomTile1"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_light"
+            android:label="@string/tile_room_1"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <service
+            android:name=".RoomTile2"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_light"
+            android:label="@string/tile_room_2"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <service
+            android:name=".RoomTile3"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_light"
+            android:label="@string/tile_room_3"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <service
+            android:name=".RoomTile4"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_light"
+            android:label="@string/tile_room_4"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+
+        <receiver
+            android:name=".RoomWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_room">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_room" />
+        </receiver>
+        <receiver
+            android:name=".HomeWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_home">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_home" />
+        </receiver>
+        <receiver
+            android:name=".ScenesWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_scenes">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_scenes" />
+        </receiver>
+        <receiver android:name=".RoomWidgetPinnedReceiver" android:exported="false" />
     </application>
 </manifest>

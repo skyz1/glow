@@ -65,10 +65,12 @@ fun SetUpLampScreen(model: OnboardingViewModel, onSaved: () -> Unit, onBack: () 
 }
 
 @Composable
-fun LampAddedScreen(onDone: () -> Unit, onAnother: () -> Unit) = GlowPage("Lamp added") {
+fun LampAddedScreen(onDone: () -> Unit, onSurfaces: () -> Unit, onAnother: () -> Unit) = GlowPage("Lamp added") {
     Text("You can add a lamp in another place later, when you are near it.")
+    Text("Next, put it on your home screen and in Quick Settings, to control it without opening Glow.")
+    Button(onSurfaces) { Text("Add widgets and tiles") }
     Buttons {
-        Button(onDone) { Text("Done") }
+        OutlinedButton(onDone) { Text("Done") }
         OutlinedButton(onAnother) { Text("Add another lamp") }
     }
 }
