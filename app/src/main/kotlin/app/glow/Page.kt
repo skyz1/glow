@@ -34,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -48,7 +47,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * The frame of every screen, with the roles Google's own apps use: `surfaceContainer` behind
- * `surfaceBright` groups. Clipped, so that a screen shrinking in a back gesture looks like a sheet.
+ * `surfaceBright` groups.
  */
 @Composable
 fun GlowPage(
@@ -62,7 +61,7 @@ fun GlowPage(
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val background = MaterialTheme.colorScheme.surfaceContainer
     Scaffold(
-        Modifier.fillMaxSize().clip(MaterialTheme.shapes.extraLarge).nestedScroll(scroll.nestedScrollConnection),
+        Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text(title) },

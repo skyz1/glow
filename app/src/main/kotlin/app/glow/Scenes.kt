@@ -10,6 +10,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 
 /** A light setting to apply with one tap. [room] limits where it is offered; null means everywhere. */
 @Entity(tableName = "scenes")
@@ -52,8 +53,12 @@ interface SceneDao {
 /** All saved scenes, for every surface that offers them. */
 @Singleton
 class Scenes @Inject constructor(private val dao: SceneDao, private val settings: Settings) {
+    /** The latest [all], so that a new screen can draw at once. */
+    var latest = emptyList<Scene>()
+        private set
+
     val all: Flow<List<Scene>> = flow {
         settings.once("starter_scenes") { STARTER_SCENES.forEach { dao.save(it) } }
         emitAll(dao.all())
-    }
+    }.onEach { latest = it }
 }

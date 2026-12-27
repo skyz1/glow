@@ -19,12 +19,24 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".RoomActivity" android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".AddLampActivity"
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".SetUpLampActivity"
+            android:parentActivityName=".AddLampActivity"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ProtocolTestActivity"
+            android:parentActivityName=".RoomActivity"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

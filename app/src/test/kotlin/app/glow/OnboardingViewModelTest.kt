@@ -40,7 +40,8 @@ class OnboardingViewModelTest {
 
     private suspend fun findAndPick(address: String): OnboardingState {
         model.scan()
-        model.pick(await { state -> state.found.any { it.address == address } }.found.first { it.address == address })
+        await { state -> state.found.any { it.address == address } }
+        model.pick(address)
         return await { !it.lamp.pending }
     }
 
@@ -89,7 +90,7 @@ class OnboardingViewModelTest {
         model.scan()
         val advert = await { it.found.isNotEmpty() }.found.first()
         first.nearby = false
-        model.pick(advert)
+        model.pick(advert.address)
         assertEquals(LampError.OUT_OF_RANGE, await { it.lamp.error != null }.lamp.error)
         first.nearby = true
         model.retry()

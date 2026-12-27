@@ -11,7 +11,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -92,6 +94,9 @@ class LampRepository @Inject constructor(
             )
         }
     }.distinctUntilChanged()
+
+    /** The latest [lamps], so that a new screen can draw at once. Null until the database is read. */
+    val latestLamps = lamps.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** For lamps that are not added yet; [lamps] covers the others. */
     fun observe(address: String): Flow<LiveLamp> = live.map { it[address] ?: LiveLamp() }.distinctUntilChanged()

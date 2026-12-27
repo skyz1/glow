@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -60,7 +61,7 @@ fun HomeScreen(
         "Glow",
         actions = { FilledTonalIconButton(onAdd) { Icon(painterResource(R.drawable.ic_add), "Add a lamp") } },
         toolbar = {
-            HorizontalFloatingToolbar(expanded = true, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors()) {
+            if (rooms.isNotEmpty()) HorizontalFloatingToolbar(expanded = true, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors()) {
                 val on = !rooms.anyOn()
                 TextButton(onClick = {
                     haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
@@ -72,6 +73,11 @@ fun HomeScreen(
             }
         },
     ) {
+        if (rooms.isEmpty()) {
+            Text("No lamps yet.", style = MaterialTheme.typography.bodyLarge)
+            Button(onAdd) { Text("Add a lamp") }
+            return@GlowPage
+        }
         rooms.forEach { room -> RoomCard(room, { onChange(room, it) }, { onOpen(room) }) }
         Group("Whole home") { SceneButtons(scenes.offeredIn(null), { onChangeAll(it.change) }, { editedScene = it }) }
     }

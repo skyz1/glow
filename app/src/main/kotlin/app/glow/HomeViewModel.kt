@@ -39,9 +39,10 @@ class HomeViewModel @Inject constructor(
 ) : ViewModel() {
     /** Null while loading. */
     val rooms = repository.lamps.map { it.toRooms() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), repository.latestLamps.value?.toRooms())
 
-    val scenes = allScenes.all.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val scenes = allScenes.all
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), allScenes.latest)
 
     /** Reads every lamp, because another phone may have changed it. */
     fun refresh() = rooms.value.orEmpty().forEach { change(it, LampChange()) }

@@ -33,19 +33,19 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 
 @Composable
-fun FindLampScreen(model: OnboardingViewModel, onPicked: () -> Unit, onCancel: (() -> Unit)?) {
+fun FindLampScreen(model: OnboardingViewModel, onPick: (Advert) -> Unit, onBack: () -> Unit) {
     val state by model.state.collectAsState()
     val context = LocalContext.current
     val find = rememberBluetoothGate(onBlocked = model::blocked, onReady = model::scan)
     // Asks for the permission on first launch. Keeps the list when coming back from a lamp.
     LaunchedEffect(Unit) { if (!state.scanning && !state.scanned) find() }
 
-    GlowPage("Find your lamp", onBack = onCancel) {
+    GlowPage("Find your lamp", onBack = onBack) {
         FindLamp(
             state, find,
             onPick = {
-                model.pick(it)
-                onPicked()
+                model.stopScan()
+                onPick(it)
             },
             onAppSettings = {
                 val uri = Uri.fromParts("package", context.packageName, null)
@@ -58,10 +58,7 @@ fun FindLampScreen(model: OnboardingViewModel, onPicked: () -> Unit, onCancel: (
 @Composable
 fun SetUpLampScreen(model: OnboardingViewModel, onSaved: () -> Unit, onBack: () -> Unit) {
     val state by model.state.collectAsState()
-    LaunchedEffect(state.saved, state.picked == null) {
-        // Nothing is picked if Android ended the app in between.
-        if (state.picked == null) onBack() else if (state.saved) onSaved()
-    }
+    LaunchedEffect(state.saved) { if (state.saved) onSaved() }
     GlowPage("Set up your lamp", onBack = onBack) {
         SetUpLamp(state.lamp, model::blink, model::retry, model::retryWithPin, model::save)
     }
